@@ -2,7 +2,7 @@ const vscode = require('vscode');
 const { hostAccept } = require('./channel');
 const { DocumentAuthority } = require('../workspace/documentAuthority');
 const hostFiles = require('../workspace/hostFiles');
-const { readPayload } = require('../workspace/providerCore');
+const { CHUNK_BYTES } = require('../workspace/providerCore');
 const { isInside } = require('../util/paths');
 const { COLORS, createRoster } = require('./roster');
 
@@ -236,7 +236,13 @@ class HostSession {
       let data;
       if (inner.op === 'read') {
         const read = await this.authority.read(inner.path);
-        data = readPayload(read.bytes, read.version);
+        const offset = Number.isInteger(inner.offset) && inner.offset >= 0 ? inner.offset : 0;
+        const end = Math.min(read.bytes.length, offset + CHUNK_BYTES);
+        data = {
+          data: read.bytes.subarray(offset, end).toString('base64'),
+          next: end < read.bytes.length ? end : null,
+          version: read.version
+        };
       } else if (inner.op === 'list') {
         data = { entries: await hostFiles.list(this.rootUri, inner.path || '.') };
       } else if (inner.op === 'stat') {

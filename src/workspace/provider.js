@@ -1,5 +1,5 @@
 const vscode = require('vscode');
-const { decodeRead, pathFor } = require('./providerCore');
+const { pathFor } = require('./providerCore');
 
 function relativeOf(uri) {
   const pathText = String(uri.path || '').replace(/^\/+/, '');
@@ -45,10 +45,24 @@ class RemoteFileSystemProvider {
     }
     this.requireSession();
     const relative = relativeOf(uri);
-    const data = await this.session.request('read', { path: relative });
-    const decoded = decodeRead(data);
-    this.versions.set(relative, decoded.version);
-    return new Uint8Array(decoded.bytes);
+    const chunks = [];
+    let offset = 0;
+    let version = 0;
+    for (;;) {
+      const data = await this.session.request('read', { path: relative, offset });
+      if (!data || typeof data.data !== 'string' || !Number.isInteger(data.version)) {
+        throw new Error('The host returned an invalid read response.');
+      }
+      chunks.push(Buffer.from(data.data, 'base64'));
+      version = data.version;
+      if (data.next === null || data.next === undefined) {
+        break;
+      }
+      offset = data.next;
+    }
+    const bytes = Buffer.concat(chunks);
+    this.versions.set(relative, version);
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
   async writeFile(uri, content) {

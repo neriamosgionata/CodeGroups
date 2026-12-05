@@ -1,5 +1,5 @@
 const vscode = require('vscode');
-const { applyOp, applySnapshot, createState, recordLocal } = require('./syncEngine');
+const { applyContentChanges, applyOp, applySnapshot, createState, recordLocal } = require('./syncEngine');
 const { reconcileDocument } = require('./reconcile');
 const { pathFor } = require('./providerCore');
 
@@ -43,7 +43,7 @@ class RemoteDocuments {
     if (!entry || event.contentChanges.length === 0) {
       return;
     }
-    const text = event.document.getText();
+    const text = applyContentChanges(entry.state.text, event.contentChanges);
     if (text === entry.state.text) {
       return;
     }

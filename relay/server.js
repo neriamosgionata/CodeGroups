@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const net = require('node:net');
 
-const { FrameDecoder, FrameError, KIND_CONTROL, KIND_DATA, decodeJson, encode } = require('../shared/framing');
+const { FrameDecoder, FrameError, KIND_CONTROL, KIND_DATA, MAX_ABSOLUTE, decodeJson, encode } = require('../shared/framing');
 const { ProtocolError, validateRelayMessage } = require('../shared/protocol');
 const { randomHex, randomSecret, relayProof, verifyHmac } = require('../shared/crypto');
 const { MAX_GUESTS, Room } = require('./room');
@@ -17,7 +17,7 @@ const PING_MS = 30_000;
 const PONG_MS = 10_000;
 const MAX_CONNECTIONS = 256;
 const MAX_PER_IP = 16;
-const MAX_WRITE_QUEUE = 1024 * 1024;
+const MAX_WRITE_QUEUE = MAX_ABSOLUTE + 64 * 1024;
 
 function createRelay(options = {}) {
   const secret = options.secret || randomSecret();

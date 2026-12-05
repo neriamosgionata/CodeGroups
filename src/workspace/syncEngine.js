@@ -254,6 +254,15 @@ function recordLocal(state, nextText, opId) {
   return ops;
 }
 
+function applyContentChanges(base, changes) {
+  let text = base;
+  const ordered = [...changes].sort((left, right) => right.rangeOffset - left.rangeOffset);
+  for (const change of ordered) {
+    text = text.slice(0, change.rangeOffset) + change.text + text.slice(change.rangeOffset + change.rangeLength);
+  }
+  return text;
+}
+
 function applySnapshot(state, next) {
   state.text = next.text;
   state.version = next.version;
@@ -267,6 +276,7 @@ module.exports = {
   MAX_HISTORY_BYTES,
   MAX_HISTORY_OPS,
   SyncError,
+  applyContentChanges,
   applyOp,
   applySnapshot,
   applyToText,

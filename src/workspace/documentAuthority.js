@@ -1,5 +1,5 @@
 const vscode = require('vscode');
-const { applyOp, createState, recordLocal, snapshot } = require('./syncEngine');
+const { applyContentChanges, applyOp, createState, recordLocal, snapshot } = require('./syncEngine');
 const { reconcileDocument } = require('./reconcile');
 const { ensureWritable, readBytes, saveThroughDocument } = require('./hostFiles');
 const { isGuestWritable } = require('../util/paths');
@@ -59,7 +59,7 @@ class DocumentAuthority {
     if (!entry || event.contentChanges.length === 0) {
       return;
     }
-    const text = event.document.getText();
+    const text = applyContentChanges(entry.state.text, event.contentChanges);
     if (text === entry.state.text) {
       return;
     }

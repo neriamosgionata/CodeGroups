@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  applyContentChanges,
   applyOp,
   applySnapshot,
   createState,
@@ -141,6 +142,14 @@ test('snapshot replaces state and clears history', () => {
   assert.equal(state.text, 'new');
   assert.equal(state.version, 9);
   assert.equal(state.history.length, 0);
+});
+
+test('content changes apply against the base text in reverse offset order', () => {
+  const text = applyContentChanges('abc', [
+    { rangeOffset: 2, rangeLength: 0, text: 'Y' },
+    { rangeOffset: 0, rangeLength: 1, text: 'X' }
+  ]);
+  assert.equal(text, 'XbYc');
 });
 
 test('diff reports the minimal changed range', () => {

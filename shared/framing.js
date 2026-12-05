@@ -34,21 +34,24 @@ function encode(kind, value) {
 
 class FrameDecoder {
   constructor() {
-    this.buffer = Buffer.alloc(0);
+    this.chunks = [];
+    this.length = 0;
   }
 
   push(chunk) {
     if (!Buffer.isBuffer(chunk)) {
       throw new FrameError('Frame data must be a Buffer.');
     }
-    this.buffer = this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk]);
+    this.chunks.push(chunk);
+    this.length += chunk.length;
     const frames = [];
     for (;;) {
-      if (this.buffer.length < HEADER_BYTES) {
+      if (this.length < HEADER_BYTES) {
         break;
       }
-      const payloadLength = this.buffer.readUInt32BE(0);
-      const kind = this.buffer.readUInt8(4);
+      const header = this.peek(HEADER_BYTES);
+      const payloadLength = header.readUInt32BE(0);
+      const kind = header.readUInt8(4);
       if (kind !== KIND_CONTROL && kind !== KIND_DATA) {
         throw new FrameError('Unknown frame kind.');
       }
@@ -56,13 +59,48 @@ class FrameDecoder {
         throw new FrameError('Frame is too large.');
       }
       const total = HEADER_BYTES + payloadLength;
-      if (this.buffer.length < total) {
+      if (this.length < total) {
         break;
       }
-      frames.push({ kind, payload: this.buffer.subarray(HEADER_BYTES, total) });
-      this.buffer = this.buffer.subarray(total);
+      const frame = this.take(total);
+      frames.push({ kind, payload: frame.subarray(HEADER_BYTES) });
     }
     return frames;
+  }
+
+  peek(length) {
+    if (this.chunks[0].length >= length) {
+      return this.chunks[0].subarray(0, length);
+    }
+    const head = Buffer.allocUnsafe(length);
+    let offset = 0;
+    for (const chunk of this.chunks) {
+      const take = Math.min(length - offset, chunk.length);
+      chunk.copy(head, offset, 0, take);
+      offset += take;
+      if (offset === length) {
+        break;
+      }
+    }
+    return head;
+  }
+
+  take(length) {
+    const out = Buffer.allocUnsafe(length);
+    let offset = 0;
+    while (offset < length) {
+      const chunk = this.chunks[0];
+      const take = Math.min(length - offset, chunk.length);
+      chunk.copy(out, offset, 0, take);
+      offset += take;
+      if (take === chunk.length) {
+        this.chunks.shift();
+      } else {
+        this.chunks[0] = chunk.subarray(take);
+      }
+    }
+    this.length -= length;
+    return out;
   }
 }
 
