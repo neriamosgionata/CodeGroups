@@ -35,6 +35,19 @@ keep it stable across restarts.
 1. Run **CodeGroups: Join Session** and paste the invite.
 2. CodeGroups opens a new window with the host's workspace.
 
+## Development
+
+```bash
+bun test tests/              # run the suite
+bun test tests/ --coverage   # line coverage report
+bun relay/server.js --port 8787
+```
+
+The tests cover framing, crypto, invites, the relay and its limits, client
+reconnect, the sync engine, path containment, the workspace provider, presence,
+follow behavior, and an end-to-end host/guest edit and save over a loopback
+relay.
+
 ## Known limits
 
 - The guest workspace is virtual: cross-file language features, Git, terminals,
