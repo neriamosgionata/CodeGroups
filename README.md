@@ -14,6 +14,18 @@ editor when the host turns on force-follow.
 - Node.js 20 or newer to run the relay.
 - A machine with a public address (a VPS or an always-on server) for the relay.
 
+## Install into VS Code
+
+```bash
+./scripts/install-vscode.sh                 # build a VSIX and install it
+./scripts/install-vscode.sh --package-only  # build ./codegroups.vsix only
+./scripts/install-vscode.sh --uninstall     # remove the extension
+```
+
+The script detects `code`, `code-insiders`, or `codium`; set `VSCODE_CLI` to
+use a specific binary. Reload VS Code after installing. The relay still runs
+separately, as described below.
+
 ## Run the relay
 
 ```bash
