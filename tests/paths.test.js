@@ -23,7 +23,9 @@ test('containment compares path segments, not string prefixes', () => {
 });
 
 test('execution-bearing metadata is not guest-writable', () => {
+  assert.equal(isGuestWritable('.GIT/config'), false);
   assert.equal(isGuestWritable('.git/config'), false);
+  assert.equal(isGuestWritable('sub/.git/hooks/pre-commit'), false);
   assert.equal(isGuestWritable('.git/hooks/pre-commit'), false);
   assert.equal(isGuestWritable('.vscode/tasks.json'), false);
   assert.equal(isGuestWritable('.vscode/launch.json'), false);

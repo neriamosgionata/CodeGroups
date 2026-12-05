@@ -39,6 +39,9 @@ function createInvite({ relay, room, relaySecret, contentSecret }) {
 
 function parseInvite(value) {
   const text = String(value || '').trim();
+  if (text.length > 16_384) {
+    throw new InviteError('The invite is too large.');
+  }
   if (!text.startsWith(PREFIX)) {
     throw new InviteError('This is not a CodeGroups invite.');
   }

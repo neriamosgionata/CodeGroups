@@ -70,6 +70,7 @@ function validateRelayMessage(message, options = {}) {
       return message;
     case 'ping':
     case 'pong':
+    case 'rejoin':
       return message;
     case 'bye':
       isText(message.code, 64) || fail('bye.code is required.');
@@ -95,6 +96,7 @@ const INNER_KINDS = new Set([
   'roster',
   'request',
   'response',
+  'resync',
   'error'
 ]);
 

@@ -21,36 +21,13 @@ function pathFor(uri) {
   return normalizeRelative(String(uri.path || '').replace(/^\/+/, ''));
 }
 
-function chunkBuffer(buffer, size = CHUNK_BYTES) {
-  const chunks = [];
-  for (let offset = 0; offset < buffer.length; offset += size) {
-    chunks.push(buffer.subarray(offset, offset + size).toString('base64'));
-  }
-  return chunks;
+function readChunk(buffer, offset, size = CHUNK_BYTES) {
+  const start = Number.isInteger(offset) && offset >= 0 ? offset : 0;
+  const end = Math.min(buffer.length, start + size);
+  return {
+    data: buffer.subarray(start, end).toString('base64'),
+    next: end < buffer.length ? end : null
+  };
 }
 
-function assembleChunks(chunks) {
-  return Buffer.concat(chunks.map((chunk) => Buffer.from(String(chunk), 'base64')));
-}
-
-function readPayload(buffer, version) {
-  return { data: chunkBuffer(buffer), version };
-}
-
-function decodeRead(payload) {
-  if (!payload || !Array.isArray(payload.data) || !Number.isInteger(payload.version)) {
-    throw new ProviderError('Read response is invalid.');
-  }
-  return { bytes: assembleChunks(payload.data), version: payload.version };
-}
-
-module.exports = {
-  CHUNK_BYTES,
-  ProviderError,
-  assembleChunks,
-  chunkBuffer,
-  decodeRead,
-  pathFor,
-  readPayload,
-  uriFor
-};
+module.exports = { CHUNK_BYTES, ProviderError, pathFor, readChunk, uriFor };

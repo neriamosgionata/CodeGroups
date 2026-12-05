@@ -1,10 +1,13 @@
 const vscode = require('vscode');
-const { hostAccept } = require('./channel');
+const { decodeEnvelope, encodeEnvelope, hostAccept } = require('./channel');
 const { DocumentAuthority } = require('../workspace/documentAuthority');
 const hostFiles = require('../workspace/hostFiles');
-const { CHUNK_BYTES } = require('../workspace/providerCore');
+const { readChunk } = require('../workspace/providerCore');
 const { isInside } = require('../util/paths');
+const { validateInner } = require('../../shared/protocol');
 const { COLORS, createRoster } = require('./roster');
+const { PresenceDecorations } = require('../presence/decorations');
+const { createThrottle } = require('../util/throttle');
 
 class HostSession {
   constructor({ client, contentSecret, rootUri, displayName, onState }) {
@@ -15,12 +18,20 @@ class HostSession {
     this.onState = onState;
     this.room = client.room;
     this.guests = new Map();
+    this.colorIndex = 1;
     this.follow = { active: false };
     this.subscriptions = [];
     this.followSubscriptions = [];
+    this.readCache = new Map();
+    this.presences = new Map();
+    this.decorations = new PresenceDecorations();
+    this.subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(() => this.renderPresence()));
     this.authority = new DocumentAuthority({
       rootUri,
-      onOp: ({ path, op }) => this.broadcast({ k: 'op', path, op })
+      onOp: ({ path, op }) => {
+        this.readCache.delete(path);
+        this.broadcast({ k: 'op', path, op });
+      }
     });
     this.bindClient();
     this.bindHostPresence();
@@ -46,7 +57,7 @@ class HostSession {
   }
 
   bindHostPresence() {
-    const push = () => {
+    this.presenceThrottle = createThrottle(() => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) {
         return;
@@ -61,9 +72,11 @@ class HostSession {
         from: 'host',
         path: relative,
         anchor: selection.anchor.line,
-        active: selection.active.line
+        active: selection.active.line,
+        activeCharacter: selection.active.character
       });
-    };
+    }, 50);
+    const push = () => this.presenceThrottle.run();
     this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(push));
     this.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(push));
   }
@@ -88,14 +101,29 @@ class HostSession {
       id: message.id,
       channel: null,
       name: null,
-      color: COLORS[this.guests.size % COLORS.length],
+      color: COLORS[this.colorIndex++ % COLORS.length],
       ready: false
     });
   }
 
   onGuestLeft(message) {
     this.guests.delete(message.id);
+    this.presences.delete(message.id);
     this.broadcastRoster();
+    this.renderPresence();
+  }
+
+  renderPresence() {
+    const roster = this.roster();
+    for (const editor of vscode.window.visibleTextEditors) {
+      if (editor.document.uri.scheme !== 'file') {
+        continue;
+      }
+      const relative = this.relativeOf(editor.document.uri);
+      if (relative) {
+        this.decorations.render(editor, relative, [...this.presences.values()], roster);
+      }
+    }
   }
 
   onRelayError(message) {
@@ -143,10 +171,8 @@ class HostSession {
   }
 
   acceptHandshake(guest, payload) {
-    let hello;
-    try {
-      hello = JSON.parse(Buffer.from(String(payload), 'base64').toString('utf8'));
-    } catch {
+    const hello = decodeEnvelope(payload);
+    if (!hello) {
       return;
     }
     let accepted;
@@ -156,17 +182,26 @@ class HostSession {
       return;
     }
     guest.channel = accepted.channel;
-    this.client.sendData(Buffer.from(JSON.stringify(accepted.reply), 'utf8').toString('base64'), guest.id);
+    this.client.sendData(encodeEnvelope(accepted.reply), guest.id);
   }
 
   handleInner(guest, inner) {
+    try {
+      validateInner(inner);
+    } catch {
+      return;
+    }
     switch (inner.k) {
       case 'hello':
         guest.name = String(inner.name || 'guest').slice(0, 64);
         guest.ready = true;
         this.send(guest.id, { k: 'hello', name: this.displayName, id: 'host' });
         this.broadcastRoster();
-        for (const path of Array.isArray(inner.open) ? inner.open : []) {
+        const open = Array.isArray(inner.open) ? inner.open.slice(0, 32) : [];
+        for (const path of open) {
+          if (typeof path !== 'string') {
+            continue;
+          }
           this.authority.snapshot(path).then((state) => {
             this.send(guest.id, { k: 'snapshot', path, text: state.text, version: state.version });
           }).catch(() => {});
@@ -176,13 +211,33 @@ class HostSession {
         this.handleOp(guest, inner);
         return;
       case 'presence':
-        this.broadcast({ k: 'presence', from: guest.id, path: inner.path, anchor: inner.anchor, active: inner.active });
+        this.presences.set(guest.id, {
+          from: guest.id,
+          path: inner.path,
+          anchor: inner.anchor,
+          active: inner.active,
+          activeCharacter: inner.activeCharacter || 0
+        });
+        this.broadcast({
+          k: 'presence',
+          from: guest.id,
+          path: inner.path,
+          anchor: inner.anchor,
+          active: inner.active,
+          activeCharacter: inner.activeCharacter || 0
+        });
+        this.renderPresence();
         return;
       case 'save':
         this.handleSave(guest, inner);
         return;
       case 'request':
         this.handleRequest(guest, inner);
+        return;
+      case 'resync':
+        this.authority.snapshot(inner.path).then((state) => {
+          this.send(guest.id, { k: 'snapshot', path: inner.path, text: state.text, version: state.version });
+        }).catch(() => {});
         return;
       default:
         return;
@@ -192,6 +247,7 @@ class HostSession {
   async handleOp(guest, inner) {
     try {
       const result = await this.authority.apply(inner.path, inner.op);
+      this.readCache.delete(inner.path);
       if (result.error) {
         this.send(guest.id, { k: 'error', path: inner.path, message: 'This file is not writable by guests.' });
         return;
@@ -212,7 +268,11 @@ class HostSession {
         }
         for (const other of this.guests.values()) {
           if (other.id !== guest.id && other.channel) {
-            this.send(other.id, { k: 'op', path: inner.path, op: result.op });
+            this.send(other.id, {
+              k: 'op',
+              path: inner.path,
+              op: { ...result.op, baseVersion: result.version - 1 }
+            });
           }
         }
       }
@@ -234,14 +294,16 @@ class HostSession {
     try {
       let data;
       if (inner.op === 'read') {
-        const read = await this.authority.read(inner.path);
-        const offset = Number.isInteger(inner.offset) && inner.offset >= 0 ? inner.offset : 0;
-        const end = Math.min(read.bytes.length, offset + CHUNK_BYTES);
-        data = {
-          data: read.bytes.subarray(offset, end).toString('base64'),
-          next: end < read.bytes.length ? end : null,
-          version: read.version
-        };
+        let cached = this.readCache.get(inner.path);
+        if (!cached || Date.now() - cached.at > 30_000) {
+          const read = await this.authority.read(inner.path);
+          cached = { bytes: read.bytes, version: read.version, at: Date.now() };
+          if (this.readCache.size >= 16) {
+            this.readCache.delete(this.readCache.keys().next().value);
+          }
+          this.readCache.set(inner.path, cached);
+        }
+        data = { ...readChunk(cached.bytes, inner.offset), version: cached.version };
       } else if (inner.op === 'list') {
         data = { entries: await hostFiles.list(this.rootUri, inner.path || '.') };
       } else if (inner.op === 'stat') {
@@ -297,6 +359,10 @@ class HostSession {
   }
 
   end() {
+    this.readCache.clear();
+    this.presences.clear();
+    this.decorations.dispose();
+    this.presenceThrottle?.cancel();
     for (const subscription of this.followSubscriptions.splice(0)) {
       subscription.dispose();
     }

@@ -53,11 +53,11 @@ function isInside(root, target, { caseInsensitive = false } = {}) {
 }
 
 function isGuestWritable(relative) {
-  const path = normalizeRelative(relative);
-  if (path === '.git' || path.startsWith('.git/')) {
+  const path = normalizeRelative(relative).toLowerCase();
+  if (path.split('/').includes('.git')) {
     return false;
   }
-  if (path === '.vscode/tasks.json' || path === '.vscode/launch.json') {
+  if (path.endsWith('.vscode/tasks.json') || path.endsWith('.vscode/launch.json')) {
     return false;
   }
   return true;

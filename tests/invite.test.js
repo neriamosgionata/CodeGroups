@@ -25,6 +25,10 @@ test('invite rejects a missing prefix, bad version, and bad room', () => {
   assert.throws(() => parseInvite(badRoom), InviteError);
 });
 
+test('an oversized invite is rejected before parsing', () => {
+  assert.throws(() => parseInvite(`${PREFIX}${'A'.repeat(20_000)}`), InviteError);
+});
+
 test('invite rejects short or malformed secrets', () => {
   assert.throws(() => createInvite({ relay: 'r:1', room: newRoomId(), relaySecret: 'short', contentSecret }), InviteError);
   const invite = createInvite({ relay: 'r:1', room: newRoomId(), relaySecret, contentSecret });

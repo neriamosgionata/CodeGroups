@@ -1,8 +1,8 @@
 const vscode = require('vscode');
 const { applyContentChanges, applyOp, createState, recordLocal, snapshot } = require('./syncEngine');
 const { reconcileDocument } = require('./reconcile');
-const { ensureWritable, readBytes, saveThroughDocument } = require('./hostFiles');
-const { isGuestWritable } = require('../util/paths');
+const { contained, ensureWritable, readBytes, saveThroughDocument } = require('./hostFiles');
+const { isGuestWritable, normalizeRelative } = require('../util/paths');
 
 function probablyBinary(buffer) {
   const limit = Math.min(buffer.length, 8192);
@@ -24,7 +24,7 @@ class DocumentAuthority {
   }
 
   uriFor(relative) {
-    return vscode.Uri.joinPath(this.rootUri, ...relative.split('/'));
+    return vscode.Uri.joinPath(this.rootUri, ...normalizeRelative(relative).split('/'));
   }
 
   entryForDocument(document) {
@@ -37,26 +37,31 @@ class DocumentAuthority {
   }
 
   async entry(relative) {
-    const existing = this.entries.get(relative);
+    const rel = normalizeRelative(relative);
+    const existing = this.entries.get(rel);
     if (existing) {
       return existing;
     }
-    const uri = this.uriFor(relative);
+    await contained(this.rootUri, rel);
+    const uri = this.uriFor(rel);
     const document = await vscode.workspace.openTextDocument(uri);
     const entry = {
-      relative,
+      relative: rel,
       uri: document.uri,
       document,
       state: createState(document.getText()),
       queue: Promise.resolve()
     };
-    this.entries.set(relative, entry);
+    this.entries.set(rel, entry);
     return entry;
   }
 
   onChange(event) {
     const entry = this.entryForDocument(event.document);
     if (!entry || event.contentChanges.length === 0) {
+      return;
+    }
+    if (event.document.getText() === entry.state.text) {
       return;
     }
     const text = applyContentChanges(entry.state.text, event.contentChanges);
@@ -100,22 +105,23 @@ class DocumentAuthority {
   }
 
   async read(relative) {
-    const entry = this.entries.get(relative);
+    const rel = normalizeRelative(relative);
+    const entry = this.entries.get(rel);
     if (entry) {
       return { bytes: Buffer.from(entry.document.getText(), 'utf8'), version: entry.state.version };
     }
-    const bytes = await readBytes(this.rootUri, relative);
+    const bytes = await readBytes(this.rootUri, rel);
     if (probablyBinary(bytes)) {
       return { bytes, version: 0 };
     }
-    const opened = await this.entry(relative);
+    const opened = await this.entry(rel);
     return { bytes: Buffer.from(opened.document.getText(), 'utf8'), version: opened.state.version };
   }
 
   async save(relative) {
     await ensureWritable(relative);
     const entry = await this.entry(relative);
-    return saveThroughDocument(entry.document);
+    return this.serialize(entry, () => saveThroughDocument(entry.document));
   }
 
   async snapshot(relative) {

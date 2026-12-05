@@ -31,6 +31,7 @@ class PresenceDecorations {
     if (!editor) {
       return;
     }
+    this.clear(editor);
     const byColor = new Map();
     for (const presence of presences) {
       if (presence.path !== path) {
@@ -42,7 +43,7 @@ class PresenceDecorations {
       }
       const line = Math.max(0, Math.min(presence.anchor, editor.document.lineCount - 1));
       const length = editor.document.lineAt(line).text.length;
-      const column = Math.min(presence.active, Math.max(0, length - 1));
+      const column = Math.min(presence.activeCharacter || 0, Math.max(0, length - 1));
       const range = new vscode.Range(line, column, line, Math.min(column + 1, Math.max(1, length)));
       const options = {
         before: {

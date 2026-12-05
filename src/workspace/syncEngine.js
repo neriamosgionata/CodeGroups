@@ -1,5 +1,6 @@
 const MAX_HISTORY_OPS = 256;
 const MAX_HISTORY_BYTES = 1024 * 1024;
+const MAX_OP_TEXT = 64 * 1024;
 
 class SyncError extends Error {
   constructor(message) {
@@ -227,27 +228,39 @@ function recordLocal(state, nextText, opId) {
   }
   const ops = [];
   let base = state.version;
-  if (change.end > change.start) {
+  let remaining = change.end - change.start;
+  while (remaining > 0) {
+    const size = Math.min(remaining, MAX_OP_TEXT);
     state.version += 1;
-    const remove = { start: change.start, end: change.end, text: '', opId: `${opId}:d`, baseVersion: base, version: state.version };
+    const remove = {
+      start: change.start,
+      end: change.start + size,
+      text: '',
+      opId: `${opId}:d${ops.length}`,
+      baseVersion: base,
+      version: state.version
+    };
     state.history.push({ version: state.version, op: { start: remove.start, end: remove.end, text: '' } });
     remember(state, remove.opId, state.version);
     ops.push(remove);
     base = state.version;
+    remaining -= size;
   }
-  if (change.text.length > 0) {
+  for (let offset = 0; offset < change.text.length; offset += MAX_OP_TEXT) {
+    const text = change.text.slice(offset, offset + MAX_OP_TEXT);
     state.version += 1;
     const insert = {
-      start: change.start,
-      end: change.start,
-      text: change.text,
-      opId: `${opId}:i`,
+      start: change.start + offset,
+      end: change.start + offset,
+      text,
+      opId: `${opId}:i${offset}`,
       baseVersion: base,
       version: state.version
     };
-    state.history.push({ version: state.version, op: { start: insert.start, end: insert.start, text: insert.text } });
+    state.history.push({ version: state.version, op: { start: insert.start, end: insert.start, text } });
     remember(state, insert.opId, state.version);
     ops.push(insert);
+    base = state.version;
   }
   state.text = nextText;
   trim(state);

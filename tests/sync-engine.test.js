@@ -74,6 +74,11 @@ test('delete-over-delete branches resolve deterministically', () => {
   remove(rightOverlap, 'd1', 0, 5, 9);
   remove(rightOverlap, 'd2', 0, 7, 10);
   assert.equal(rightOverlap.text, 'abcde');
+
+  const leftOverlap = createState('abcdefghij');
+  remove(leftOverlap, 'd1', 0, 5, 9);
+  remove(leftOverlap, 'd2', 0, 4, 8);
+  assert.equal(leftOverlap.text, 'abcdj');
 });
 
 test('a base version below the history floor yields a snapshot', () => {
@@ -142,6 +147,30 @@ test('snapshot replaces state and clears history', () => {
   assert.equal(state.text, 'new');
   assert.equal(state.version, 9);
   assert.equal(state.history.length, 0);
+});
+
+test('a large local insert is split into ordered ops that reassemble', () => {
+  const state = createState('');
+  const text = 'x'.repeat(150 * 1024);
+  const ops = recordLocal(state, text, 'big');
+  assert.ok(ops.length > 1);
+  const remote = createState('');
+  for (const op of ops) {
+    insert(remote, op.opId, op.baseVersion, op.start, op.text);
+  }
+  assert.equal(remote.text, text);
+});
+
+test('a large local delete is split into ordered ops that reassemble', () => {
+  const text = 'y'.repeat(150 * 1024);
+  const state = createState(text);
+  const ops = recordLocal(state, '', 'big-delete');
+  assert.ok(ops.length > 1);
+  const remote = createState(text);
+  for (const op of ops) {
+    remove(remote, op.opId, op.baseVersion, op.start, op.end);
+  }
+  assert.equal(remote.text, '');
 });
 
 test('content changes apply against the base text in reverse offset order', () => {

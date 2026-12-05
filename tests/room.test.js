@@ -51,9 +51,11 @@ test('removing a guest frees the slot and closing notifies everyone', () => {
   room.removeGuest('g1');
   assert.equal(room.guestCount(), 0);
 
-  room.addGuest(fake('g2'));
+  const remaining = fake('g2');
+  room.addGuest(remaining);
   room.closeAll('host-ended');
-  assert.equal(guest.sent.length, 0);
+  assert.deepEqual(remaining.sent, [{ t: 'bye', code: 'host-ended' }]);
+  assert.equal(remaining.closed, true);
   assert.equal(room.guestCount(), 0);
   assert.equal(host.closed, true);
 });

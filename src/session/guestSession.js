@@ -3,6 +3,8 @@ const { RemoteDocuments } = require('../workspace/remoteDocuments');
 const { PresenceDecorations } = require('../presence/decorations');
 const { FollowController } = require('../presence/follow');
 const { pathFor, uriFor } = require('../workspace/providerCore');
+const { createThrottle } = require('../util/throttle');
+const { validateInner } = require('../../shared/protocol');
 const vscode = require('vscode');
 
 class GuestSession {
@@ -27,6 +29,12 @@ class GuestSession {
     });
     this.decorations = new PresenceDecorations();
     this.remoteDocuments = new RemoteDocuments({ send: (inner) => this.send(inner) });
+    this.pendingPresence = null;
+    this.presenceThrottle = createThrottle(() => {
+      if (this.pendingPresence) {
+        this.send(this.pendingPresence);
+      }
+    }, 50);
     this.bind();
     if (onState) {
       onState('joining');
@@ -35,6 +43,7 @@ class GuestSession {
 
   bind() {
     this.client.on('ready', () => this.beginHandshake());
+    this.client.on('rejoin', () => this.beginHandshake());
     this.client.on('data', (message) => this.onData(message));
     this.client.on('state', (state) => {
       if (state === 'offline') {
@@ -54,18 +63,20 @@ class GuestSession {
         return;
       }
       const relative = pathFor(document.uri);
-      this.remoteDocuments.attach(document);
+      this.remoteDocuments.attach(document, this.provider.getVersion(pathFor(document.uri)));
     }));
     this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection((event) => {
       if (event.textEditor.document.uri.scheme !== 'codegroups') {
         return;
       }
-      this.send({
+      this.pendingPresence = {
         k: 'presence',
         path: pathFor(event.textEditor.document.uri),
         anchor: event.selections[0].anchor.line,
-        active: event.selections[0].active.line
-      });
+        active: event.selections[0].active.line,
+        activeCharacter: event.selections[0].active.character
+      };
+      this.presenceThrottle.run();
     }));
     this.subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(() => this.renderPresence()));
   }
@@ -143,6 +154,11 @@ class GuestSession {
   }
 
   handleInner(inner) {
+    try {
+      validateInner(inner);
+    } catch {
+      return;
+    }
     switch (inner.k) {
       case 'hello':
         return;
@@ -180,6 +196,8 @@ class GuestSession {
       case 'error':
         if (inner.id !== undefined) {
           this.resolveRequest(inner);
+        } else if (inner.path) {
+          this.send({ k: 'resync', path: inner.path });
         }
         return;
       default:
@@ -253,6 +271,9 @@ class GuestSession {
   }
 
   end() {
+    this.rejectPending(this.requests);
+    this.rejectPending(this.saves);
+    this.presenceThrottle.cancel();
     this.follow.dispose();
     this.decorations.dispose();
     this.remoteDocuments.dispose();

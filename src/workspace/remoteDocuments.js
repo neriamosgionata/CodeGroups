@@ -1,5 +1,6 @@
 const vscode = require('vscode');
 const { applyContentChanges, applyOp, applySnapshot, createState, recordLocal } = require('./syncEngine');
+const { randomHex } = require('../../shared/crypto');
 const { reconcileDocument } = require('./reconcile');
 const { pathFor } = require('./providerCore');
 
@@ -9,19 +10,28 @@ class RemoteDocuments {
     this.entries = new Map();
     this.online = true;
     this.counter = 0;
+    this.idPrefix = randomHex(8);
     this.subscription = vscode.workspace.onDidChangeTextDocument((event) => this.onChange(event));
+    this.closeSubscription = vscode.workspace.onDidCloseTextDocument((document) => {
+      if (document.uri.scheme === 'codegroups') {
+        this.entries.delete(pathFor(document.uri));
+      }
+    });
   }
 
-  attach(document) {
+  attach(document, version = 0) {
     const path = pathFor(document.uri);
     if (this.entries.has(path)) {
       return this.entries.get(path);
     }
+    const state = createState(document.getText());
+    state.version = version;
+    state.floor = version;
     const entry = {
       path,
       uri: document.uri,
       document,
-      state: createState(document.getText()),
+      state,
       queue: Promise.resolve()
     };
     this.entries.set(path, entry);
@@ -42,12 +52,15 @@ class RemoteDocuments {
     if (!entry || event.contentChanges.length === 0) {
       return;
     }
+    if (event.document.getText() === entry.state.text) {
+      return;
+    }
     const text = applyContentChanges(entry.state.text, event.contentChanges);
     if (text === entry.state.text) {
       return;
     }
     this.counter += 1;
-    const ops = recordLocal(entry.state, text, `guest-${this.counter}`);
+    const ops = recordLocal(entry.state, text, `${this.idPrefix}-${this.counter}`);
     if (ops) {
       for (const op of ops) {
         this.send({ k: 'op', path: entry.path, op });
@@ -55,28 +68,43 @@ class RemoteDocuments {
     }
   }
 
-  async onRemoteOp(path, op) {
-    const entry = this.entries.get(path);
-    if (!entry) {
-      return;
-    }
-    const result = applyOp(entry.state, op);
-    if (result.snapshot) {
-      await this.onSnapshot(path, result.snapshot.text, result.snapshot.version);
-      return;
-    }
-    if (result.op) {
-      await reconcileDocument(entry, result.text);
-    }
+  serialize(entry, work) {
+    const run = entry.queue.then(work, work);
+    entry.queue = run.catch(() => {});
+    return run;
   }
 
-  async onSnapshot(path, text, version) {
+  onRemoteOp(path, op) {
     const entry = this.entries.get(path);
     if (!entry) {
-      return;
+      return Promise.resolve();
     }
-    applySnapshot(entry.state, { text, version });
-    await reconcileDocument(entry, text);
+    if (op.baseVersion !== entry.state.version) {
+      this.send({ k: 'resync', path });
+      return Promise.resolve();
+    }
+    return this.serialize(entry, async () => {
+      const result = applyOp(entry.state, op);
+      if (result.snapshot) {
+        applySnapshot(entry.state, result.snapshot);
+        await reconcileDocument(entry, result.snapshot.text);
+        return;
+      }
+      if (result.op) {
+        await reconcileDocument(entry, result.text);
+      }
+    });
+  }
+
+  onSnapshot(path, text, version) {
+    const entry = this.entries.get(path);
+    if (!entry) {
+      return Promise.resolve();
+    }
+    return this.serialize(entry, async () => {
+      applySnapshot(entry.state, { text, version });
+      await reconcileDocument(entry, text);
+    });
   }
 
   setOnline(online) {
@@ -89,6 +117,7 @@ class RemoteDocuments {
 
   dispose() {
     this.subscription.dispose();
+    this.closeSubscription.dispose();
     this.entries.clear();
   }
 }

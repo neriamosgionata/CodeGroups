@@ -43,7 +43,7 @@ class RelayClient extends EventEmitter {
       try {
         frames = this.decoder.push(chunk);
       } catch (error) {
-        this.emit('error', error);
+        this.emit('client-error', error);
         socket.destroy();
         return;
       }
@@ -64,7 +64,7 @@ class RelayClient extends EventEmitter {
     try {
       message = decodeJson(frame);
     } catch (error) {
-      this.emit('error', error);
+      this.emit('client-error', error);
       this.close();
       return;
     }
@@ -84,7 +84,7 @@ class RelayClient extends EventEmitter {
     try {
       validateRelayMessage(message, { inbound: true });
     } catch (error) {
-      this.emit('error', error);
+      this.emit('client-error', error);
       this.close();
       return;
     }
@@ -100,8 +100,19 @@ class RelayClient extends EventEmitter {
       this.emit('data', message);
       return;
     }
+    if (message.t === 'ping') {
+      this.sendRaw({ t: 'pong' });
+      return;
+    }
+    if (message.t === 'pong') {
+      return;
+    }
+    if (message.t === 'rejoin') {
+      this.emit('rejoin');
+      return;
+    }
     if (message.t === 'error') {
-      const terminal = message.code === 'auth' || message.code === 'ended' || message.code === 'not-found' || message.code === 'full';
+      const terminal = ['auth', 'ended', 'not-found', 'full', 'room-taken', 'protocol'].includes(message.code);
       if (terminal) {
         this.intentional = true;
       }
@@ -130,7 +141,7 @@ class RelayClient extends EventEmitter {
       this.socket.write(encode(kind, message));
       return true;
     } catch (error) {
-      this.emit('error', error);
+      this.emit('client-error', error);
       return false;
     }
   }

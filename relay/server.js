@@ -79,6 +79,8 @@ function createRelay(options = {}) {
       authFrames: 0,
       authBytes: 0,
       lastSeen: Date.now(),
+      lastPing: 0,
+      awaitingPong: false,
       decoder: new FrameDecoder(),
       socket,
       send(message) {
@@ -156,6 +158,9 @@ function createRelay(options = {}) {
         connection.send({ t: 'ready', role: 'host', id: 'host', room: roomId });
         for (const guestId of existing.guestIds()) {
           connection.send({ t: 'guest-joined', id: guestId });
+        }
+        for (const guest of existing.guests.values()) {
+          guest.send({ t: 'rejoin' });
         }
         return;
       }
@@ -238,6 +243,10 @@ function createRelay(options = {}) {
           return;
         case 'ping':
           connection.send({ t: 'pong' });
+          return;
+        case 'pong':
+          connection.awaitingPong = false;
+          connection.lastSeen = Date.now();
           return;
         case 'bye':
           connection.destroy();
@@ -340,11 +349,20 @@ function createRelay(options = {}) {
       if (!connection.alive) {
         continue;
       }
+      if (connection.awaitingPong && now - connection.lastPing > PONG_MS) {
+        connection.destroy();
+        continue;
+      }
+      if (connection.authed && now - connection.lastPing > PING_MS) {
+        connection.lastPing = now;
+        connection.awaitingPong = true;
+        connection.send({ t: 'ping' });
+      }
       if (now - connection.lastSeen > IDLE_MS) {
         connection.destroy();
       }
     }
-  }, 10_000);
+  }, 5_000);
   maintenance.unref?.();
   timers.add(maintenance);
 
@@ -353,6 +371,7 @@ function createRelay(options = {}) {
       server.once('error', reject);
       server.listen(port, host, () => {
         server.removeListener('error', reject);
+        server.on('error', (error) => log(`server error: ${error.message}`));
         resolve(server.address());
       });
     });
@@ -399,8 +418,12 @@ async function main() {
   const relay = createRelay({ secret, log: (line) => console.error(`[relay] ${line}`) });
   const address = await relay.listen(args.port, args.host);
   console.log(`CodeGroups relay listening on ${address.address}:${address.port}`);
-  console.log(`Relay secret: ${secret}`);
-  console.log('Put this secret in codegroups.relaySecret and in every invite. Keep it private.');
+  if (args.secret) {
+    console.log('Relay secret: using the configured value (not printed).');
+  } else {
+    console.log(`Relay secret: ${secret}`);
+    console.log('Put this secret in codegroups.relaySecret and in every invite. Keep it private.');
+  }
   const shutdown = async () => {
     await relay.close();
     process.exit(0);

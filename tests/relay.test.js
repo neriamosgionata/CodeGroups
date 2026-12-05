@@ -122,6 +122,27 @@ test('a wrong proof is rejected uniformly', async () => {
   client.close();
 });
 
+test('a second host claim is refused and leaves the first host routing', async () => {
+  const { port } = await startRelay();
+  const room = `room-${randomHex(4)}`;
+  const first = makeClient(port);
+  await authenticate(first, room, 'host');
+
+  const second = makeClient(port);
+  const refused = await authenticate(second, room, 'host');
+  assert.equal(refused.code, 'room-taken');
+
+  const guest = makeClient(port);
+  const guestReady = await authenticate(guest, room, 'guest');
+  await first.next();
+  guest.send({ t: 'data', payload: 'AAAA' });
+  const forwarded = await first.next();
+  assert.equal(forwarded.from, guestReady.id);
+
+  first.close();
+  guest.close();
+});
+
 test('an unknown room and a full room are distinct after auth', async () => {
   const { port } = await startRelay({ });
   const missing = makeClient(port);

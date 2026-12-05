@@ -51,12 +51,25 @@ class Session {
       role: 'host'
     });
     const ready = new Promise((resolve, reject) => {
-      this.client.once('ready', resolve);
-      this.client.once('relay-error', (message) => reject(new Error(message.message || 'The relay refused the session.')));
+      const timer = setTimeout(() => reject(new Error('The relay did not answer.')), 15_000);
+      this.client.once('ready', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      this.client.once('relay-error', (message) => {
+        clearTimeout(timer);
+        reject(new Error(message.message || 'The relay refused the session.'));
+      });
     });
     this.client.connect();
     this.setState('joining', 'Connecting to the relay');
-    await ready;
+    try {
+      await ready;
+    } catch (error) {
+      this.client.close();
+      this.client = null;
+      throw error;
+    }
     this.host = new HostSession({
       client: this.client,
       contentSecret,
