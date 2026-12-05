@@ -247,7 +247,7 @@ None. The four items deferred to planning resolve in the Planning Contract: rela
 - KTD5. **A guest save is a request to the host, never a raw provider write.** The provider records the save intent, the guest first drains its pending op queue, and the host saves the authoritative document, so the host's unsaved state cannot be clobbered and the guest's newest keystrokes are included (R9, R10). The invite is a pasteable `codegroups://` URI. Governs R9, R10.
 - KTD6. **Presence is one decoration type per participant; force-follow is host-driven view pinning.** Guests render remote selections as decorations and re-apply the host's file, selection, and centered reveal on every relevant event while the hold is active (R12–R14). Rejected: a webview overlay (loses native editing). Governs R12, R13, R14.
 - KTD7. **Disconnect stops guest syncing and saves, and reconnect replaces state from host snapshots.** Auto-reconnect uses bounded exponential backoff; no disconnected edit is merged (R15). Governs R15.
-- KTD8. **Plain JavaScript with no build step and no third-party packages; tests use the Node test runner.** (session-settled: user-directed — chosen over third-party packages and a hosted service: the request requires no external dependencies.) The extension loads from `src/` directly, and protocol, crypto, path, and sync logic stay free of `vscode` imports so they run under `node --test`. Trade-off: no static type checking, mitigated by JSDoc at module boundaries.
+- KTD8. **Plain JavaScript with no build step and no third-party packages; tests use Node's test API, run with Bun.** (session-settled: user-directed — chosen over third-party packages and a hosted service: the request requires no external dependencies.) The extension loads from `src/` directly, and protocol, crypto, path, and sync logic stay free of `vscode` imports so they run under `bun test`. Trade-off: no static type checking, mitigated by JSDoc at module boundaries.
 - KTD9. **Editor and session state reconcile through a shadow text model, not an "applying remote" flag.** Remote ops update the model, a minimal diff is applied with `applyEdit`, and the boolean result triggers a retry against the current text. Any difference left after the apply is treated as a local op. Rejected: a boolean suppression flag (races with asynchronous change events and with VS Code rewriting an edit's shape). Governs R11, R14.
 - KTD10. **The guest opens the remote workspace in a new window instead of adding a folder to the current one.** `vscode.openFolder` targets `codegroups://<room>/` with `forceNewWindow`; the invite is parked in extension global state, and the new window activates through `onFileSystem:codegroups` and reconnects. Rejected: `workspace.updateWorkspaceFolders` in the current window, which can restart the extension host and drop session state. Governs R7.
 - KTD11. **Guest writes to execution-bearing metadata are refused.** The host rejects guest edits and saves to `.git/**` (including config, hooks, and any `core.hooksPath` target), `.vscode/tasks.json`, and `.vscode/launch.json`, while the host itself can still edit them. Rejected: relying only on the root boundary, which lets a guest turn a file write into command execution on the host. Governs R7.
@@ -344,7 +344,7 @@ stateDiagram-v2
 
 These are plan-time bets not confirmed by the user in this run.
 
-- There is no build step: the extension loads directly from `src/`, and `node --test` is the only test runner.
+- There is no build step: the extension loads directly from `src/`, and `bun test` is the only test runner.
 - One relay instance serves all sessions through rooms, and the operator is the host or another participant.
 - One content secret covers the session, with fresh directional keys per connection. Participants are not cryptographically distinguished from one another, and there is no forward secrecy.
 - The guest joins in a dedicated window, separate from their local project window.
@@ -429,7 +429,7 @@ README.md                    relay deployment, invite flow, limitations
   - Invalid UTF-8 and malformed JSON produce a protocol error.
   - An unknown kind and a missing required field are rejected.
   - A message with multibyte text reports a byte length, not a character count.
-- **Verification:** `node --test tests/framing.test.js tests/protocol.test.js` passes.
+- **Verification:** `bun test tests/framing.test.js tests/protocol.test.js` passes.
 
 ### U3. Invite, key derivation, and frame encryption
 
@@ -449,7 +449,7 @@ README.md                    relay deployment, invite flow, limitations
   - Invite parse rejects a missing field, an unknown version, an oversized payload, and a secret shorter than 32 bytes.
   - The guest HMAC challenge accepts the matching secret and rejects a wrong one.
   - A second host claim for an active room is refused.
-- **Verification:** `node --test tests/crypto.test.js tests/invite.test.js` passes.
+- **Verification:** `bun test tests/crypto.test.js tests/invite.test.js` passes.
 
 ### U4. Relay server and room registry
 
@@ -472,7 +472,7 @@ README.md                    relay deployment, invite flow, limitations
   - A guest rejoining an ended room receives "ended", while an unknown room receives "not found".
   - A silent peer is dropped after the idle timeout and its slot is freed.
   - A frame over the ceiling closes the connection without crashing the process.
-- **Verification:** `node --test tests/room.test.js tests/relay.test.js` passes, and a manual relay start accepts a loopback client.
+- **Verification:** `bun test tests/room.test.js tests/relay.test.js` passes, and a manual relay start accepts a loopback client.
 
 ### U5. Client transport, reconnect, and handshake
 
@@ -490,7 +490,7 @@ README.md                    relay deployment, invite flow, limitations
   - A full control queue rejects new control messages instead of growing without bound.
   - Frames received during reconnect are not replayed after resubscribe unless the session asks for snapshots.
   - A protocol major-version mismatch fails the handshake with the update-both-sides message and does not retry.
-- **Verification:** `node --test tests/client.test.js` passes.
+- **Verification:** `bun test tests/client.test.js` passes.
 
 ### U6. Host document authority and sync engine
 
@@ -515,7 +515,7 @@ README.md                    relay deployment, invite flow, limitations
   - Emoji and other surrogate pairs keep offsets correct across splits.
   - A multi-range change event is batched into ordered single-range ops.
   - An edit above the frame ceiling is split into ordered sub-ops that reassemble exactly.
-- **Verification:** `node --test tests/sync-engine.test.js` passes.
+- **Verification:** `bun test tests/sync-engine.test.js` passes.
 
 ### U7. Remote workspace provider and mount
 
@@ -538,7 +538,7 @@ README.md                    relay deployment, invite flow, limitations
   - A guest save to `.git/config` is refused, while the host can still save it.
   - `Covers AE6.` A guest with no local copy receives a directory listing and file content from the host.
   - The room id parsed from an opened folder URI selects the parked invite and reconnects without a manual step.
-- **Verification:** `node --test tests/paths.test.js tests/provider.test.js` passes; manual browse of a real host folder from a guest window.
+- **Verification:** `bun test tests/paths.test.js tests/provider.test.js` passes; manual browse of a real host folder from a guest window.
 
 ### U8. Guest editing, saving, and reconnect
 
@@ -562,7 +562,7 @@ README.md                    relay deployment, invite flow, limitations
   - A clean leave removes presence, frees the slot, and sends no host write.
   - Ending the session keeps the guest's text in its editor, removes the mount, and refuses a save.
   - A host save failure rejects the guest save and leaves the host document dirty.
-- **Verification:** `node --test tests/remote-documents.test.js` passes; manual typing in a guest window reaches the host.
+- **Verification:** `bun test tests/remote-documents.test.js` passes; manual typing in a guest window reaches the host.
 
 ### U9. Presence, identity, and force-follow
 
@@ -578,7 +578,7 @@ README.md                    relay deployment, invite flow, limitations
   - Duplicate display names get distinct suffixes; colors stay stable per participant within a session.
   - Presence throttle emits at most one update per window per participant.
   - Roster removal deletes that participant's decorations.
-- **Verification:** `node --test tests/roster.test.js tests/follow.test.js` passes; a two-window manual run shows labeled cursors and a working force-follow.
+- **Verification:** `bun test tests/roster.test.js tests/follow.test.js` passes; a two-window manual run shows labeled cursors and a working force-follow.
 
 ---
 
@@ -587,9 +587,9 @@ README.md                    relay deployment, invite flow, limitations
 | Check | Command | Proves |
 |---|---|---|
 | Syntax | `find src relay shared tests -name '*.js' -print0 \| xargs -0 -n1 node --check` | Every shipped file parses |
-| Unit and integration | `node --test tests/` | Framing, crypto, sync, paths, rooms, relay, client, guest documents |
+| Unit and integration | `bun test tests/` | Framing, crypto, sync, paths, rooms, relay, client, guest documents |
 | Zero dependencies | `node -e "const p=require('./package.json');process.exit(Object.keys(p.dependencies||{}).length?1:0)"` | No runtime package crept in |
-| Relay smoke | `node relay/server.js --port 8787` with two loopback clients | The process starts and serves a room |
+| Relay smoke | `bun relay/server.js --port 8787` with two loopback clients | The process starts and serves a room |
 | Relay capture | A session run through the test relay, asserting the forwarded bytes contain no plaintext | R4 and AE5 |
 | Manual end-to-end | Three VS Code windows (host plus two guests) plus one loopback relay, walking AE1–AE7 | Behaviors the extension host cannot unit test, including three-client convergence |
 
@@ -597,7 +597,7 @@ The extension-host seam is not unit tested outside VS Code. The manual walkthrou
 
 ## Definition of Done
 
-- All nine units are complete, and their test suites pass under `node --test tests/`.
+- All nine units are complete, and their test suites pass under `bun test tests/`.
 - The syntax check passes for every JavaScript file under `src`, `relay`, `shared`, and `tests`.
 - `package.json` declares no `dependencies` and no `devDependencies`.
 - A three-window manual walkthrough (host plus two guests) covers AE1–AE7 with a relay on loopback.

@@ -17,7 +17,7 @@ editor when the host turns on force-follow.
 ## Run the relay
 
 ```bash
-node relay/server.js --port 8787
+bun relay/server.js --port 8787
 ```
 
 The relay prints a secret on first start. Keep it; it is the value participants
