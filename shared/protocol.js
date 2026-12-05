@@ -77,7 +77,7 @@ function validateRelayMessage(message, options = {}) {
       return message;
     case 'error':
       isText(message.code, 64) || fail('error.code is required.');
-      isText(message.message || 'error', 512) || fail('error.message is invalid.');
+      isText(message.message, 512) || fail('error.message is required.');
       return message;
     default:
       fail('Unknown relay message.');

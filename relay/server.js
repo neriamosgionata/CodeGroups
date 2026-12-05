@@ -22,6 +22,16 @@ const MAX_WRITE_QUEUE = MAX_ABSOLUTE + 64 * 1024;
 function createRelay(options = {}) {
   const secret = options.secret || randomSecret();
   const graceMs = options.graceMs || DEFAULT_GRACE_MS;
+  const tombstoneMs = options.tombstoneMs ?? TOMBSTONE_MS;
+  const authTimeoutMs = options.authTimeoutMs ?? AUTH_TIMEOUT_MS;
+  const authMaxFrames = options.authMaxFrames ?? AUTH_MAX_FRAMES;
+  const authMaxBytes = options.authMaxBytes ?? AUTH_MAX_BYTES;
+  const idleMs = options.idleMs ?? IDLE_MS;
+  const pingMs = options.pingMs ?? PING_MS;
+  const pongMs = options.pongMs ?? PONG_MS;
+  const maxConnections = options.maxConnections ?? MAX_CONNECTIONS;
+  const maxPerIp = options.maxPerIp ?? MAX_PER_IP;
+  const maintenanceMs = options.maintenanceMs ?? 5_000;
   const log = options.log || (() => {});
   const rooms = new Map();
   const tombstones = new Map();
@@ -101,7 +111,7 @@ function createRelay(options = {}) {
   }
 
   function tombstone(roomId) {
-    tombstones.set(roomId, Date.now() + TOMBSTONE_MS);
+    tombstones.set(roomId, Date.now() + tombstoneMs);
   }
 
   function endRoom(room, code) {
@@ -225,7 +235,7 @@ function createRelay(options = {}) {
       if (!connection.authed) {
         connection.authFrames += 1;
         connection.authBytes += frame.payload.length;
-        if (connection.authFrames > AUTH_MAX_FRAMES || connection.authBytes > AUTH_MAX_BYTES) {
+        if (connection.authFrames > authMaxFrames || connection.authBytes > authMaxBytes) {
           connection.destroy();
           return;
         }
@@ -271,11 +281,11 @@ function createRelay(options = {}) {
 
   const server = net.createServer({ pauseOnConnect: false }, (socket) => {
     const ip = socket.remoteAddress || 'unknown';
-    if (connections.size >= MAX_CONNECTIONS) {
+    if (connections.size >= maxConnections) {
       socket.destroy();
       return;
     }
-    if ((perIp.get(ip) || 0) >= MAX_PER_IP) {
+    if ((perIp.get(ip) || 0) >= maxPerIp) {
       socket.destroy();
       return;
     }
@@ -288,7 +298,7 @@ function createRelay(options = {}) {
       if (!connection.authed) {
         connection.destroy();
       }
-    }, AUTH_TIMEOUT_MS);
+    }, authTimeoutMs);
     authTimer.unref?.();
 
     socket.on('data', (chunk) => {
@@ -336,7 +346,7 @@ function createRelay(options = {}) {
     });
   });
 
-  server.maxConnections = MAX_CONNECTIONS;
+  server.maxConnections = maxConnections;
 
   const maintenance = setInterval(() => {
     const now = Date.now();
@@ -349,20 +359,20 @@ function createRelay(options = {}) {
       if (!connection.alive) {
         continue;
       }
-      if (connection.awaitingPong && now - connection.lastPing > PONG_MS) {
+      if (connection.awaitingPong && now - connection.lastPing > pongMs) {
         connection.destroy();
         continue;
       }
-      if (connection.authed && now - connection.lastPing > PING_MS) {
+      if (connection.authed && now - connection.lastPing > pingMs) {
         connection.lastPing = now;
         connection.awaitingPong = true;
         connection.send({ t: 'ping' });
       }
-      if (now - connection.lastSeen > IDLE_MS) {
+      if (now - connection.lastSeen > idleMs) {
         connection.destroy();
       }
     }
-  }, 5_000);
+  }, maintenanceMs);
   maintenance.unref?.();
   timers.add(maintenance);
 

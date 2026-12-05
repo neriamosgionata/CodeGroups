@@ -16,6 +16,7 @@ class Session {
     this.host = null;
     this.guest = null;
     this.state = 'idle';
+    this.connectTimeoutMs = 15_000;
   }
 
   setState(state, detail) {
@@ -51,7 +52,7 @@ class Session {
       role: 'host'
     });
     const ready = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('The relay did not answer.')), 15_000);
+      const timer = setTimeout(() => reject(new Error('The relay did not answer.')), this.connectTimeoutMs);
       this.client.once('ready', () => {
         clearTimeout(timer);
         resolve();
@@ -68,6 +69,7 @@ class Session {
     } catch (error) {
       this.client.close();
       this.client = null;
+      this.setState('idle');
       throw error;
     }
     this.host = new HostSession({

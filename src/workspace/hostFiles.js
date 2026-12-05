@@ -18,7 +18,15 @@ function resolve(rootUri, relative) {
 async function contained(rootUri, relative) {
   const { rel, abs } = resolve(rootUri, relative);
   const realRoot = await fsp.realpath(rootUri.fsPath);
-  const realTarget = await fsp.realpath(abs);
+  let realTarget;
+  try {
+    realTarget = await fsp.realpath(abs);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      throw new FileError('File not found.', 'not-found');
+    }
+    throw new FileError(`Could not resolve the path: ${error.message}`, error.code);
+  }
   if (!isInside(realRoot, realTarget)) {
     throw new FileError('Path escapes the workspace root.', 'escapes-root');
   }

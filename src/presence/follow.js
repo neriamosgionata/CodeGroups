@@ -7,6 +7,7 @@ class FollowController {
     this.onNotice = onNotice;
     this.state = initialFollowState();
     this.message = null;
+    this.pinning = false;
     this.subscriptions = [];
     this.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => this.reassert()));
     this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(() => this.reassert()));
@@ -27,6 +28,10 @@ class FollowController {
   }
 
   async pin(message) {
+    if (this.pinning) {
+      return;
+    }
+    this.pinning = true;
     try {
       const uri = this.resolveUri(message.path);
       const document = await vscode.workspace.openTextDocument(uri);
@@ -44,11 +49,13 @@ class FollowController {
       if (this.onNotice) {
         this.onNotice('The host is on a file this window cannot open.');
       }
+    } finally {
+      this.pinning = false;
     }
   }
 
   async reassert() {
-    if (!this.state.active || !this.message) {
+    if (!this.state.active || !this.message || this.pinning) {
       return;
     }
     await this.pin(this.message);

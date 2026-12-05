@@ -283,7 +283,10 @@ class HostSession {
 
   async handleSave(guest, inner) {
     try {
-      await this.authority.save(inner.path);
+      const saved = await this.authority.save(inner.path);
+      if (!saved) {
+        throw new Error('The host could not save the file.');
+      }
       this.send(guest.id, { k: 'saved', id: inner.id, path: inner.path });
     } catch (error) {
       this.send(guest.id, { k: 'saved', id: inner.id, path: inner.path, error: error.message });

@@ -123,9 +123,13 @@ class RelayClient extends EventEmitter {
       return;
     }
     if (message.t === 'bye') {
-      this.emit('bye', message);
-      if (message.code === 'host-ended') {
+      const terminal = message.code === 'host-ended';
+      if (terminal) {
         this.intentional = true;
+      }
+      this.emit('bye', message);
+      if (terminal) {
+        this.close();
       }
       return;
     }
