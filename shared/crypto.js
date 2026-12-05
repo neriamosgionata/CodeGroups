@@ -105,6 +105,10 @@ function decrypt(key, epoch, sequence, aad, data) {
   }
 }
 
+function relayProof(secret, room, role, nonce, clientNonce) {
+  return hmac(secret, 'codegroups/relay/v1', room, role, nonce, clientNonce);
+}
+
 function fingerprint(secret) {
   return crypto.createHash('sha256').update(secretBuffer(secret)).digest('hex').slice(0, 16);
 }
@@ -121,6 +125,7 @@ module.exports = {
   nonceFor,
   randomHex,
   randomSecret,
+  relayProof,
   transcript,
   verifyHmac
 };
