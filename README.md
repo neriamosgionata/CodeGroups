@@ -1,0 +1,47 @@
+# CodeGroups
+
+Shared editing for a small group of friends, with no third-party packages and no
+hosted collaboration service.
+
+One person hosts a workspace. Guests join through a small relay that the group
+runs on a machine with a public address. Guests see the host's project as a
+virtual workspace, edit it live with the host, and can be pulled onto the host's
+editor when the host turns on force-follow.
+
+## Requirements
+
+- VS Code desktop, version 1.90 or newer.
+- Node.js 20 or newer to run the relay.
+- A machine with a public address (a VPS or an always-on server) for the relay.
+
+## Run the relay
+
+```bash
+node relay/server.js --port 8787
+```
+
+The relay prints a secret on first start. Keep it; it is the value participants
+put in `codegroups.relaySecret`. Set it explicitly with `--secret <value>` to
+keep it stable across restarts.
+
+## Start a session
+
+1. Configure `codegroups.relayUrl` and `codegroups.relaySecret`.
+2. Run **CodeGroups: Start Session**.
+3. Copy the invite the command copies to the clipboard.
+
+## Join a session
+
+1. Run **CodeGroups: Join Session** and paste the invite.
+2. CodeGroups opens a new window with the host's workspace.
+
+## Known limits
+
+- The guest workspace is virtual: cross-file language features, Git, terminals,
+  tasks, and debuggers do not operate on it. Search may be slow or unavailable.
+- Exact scroll position is not shared; force-follow centers the host's cursor.
+- Remote edits share the local undo stack, so undo can revert a peer's change.
+- Disconnecting blocks saving and syncing, but an open editor can still accept
+  local keystrokes; the reconnect snapshot is authoritative.
+- Files over the frame limit are transferred in chunks, but very large files
+  still consume memory on both sides.

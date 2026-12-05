@@ -1,0 +1,63 @@
+{
+  "name": "codegroups",
+  "displayName": "CodeGroups",
+  "description": "Shared editing sessions for a small group, through a self-hosted relay.",
+  "version": "0.1.0",
+  "publisher": "codegroups",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onFileSystem:codegroups"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codegroups.start",
+        "title": "CodeGroups: Start Session"
+      },
+      {
+        "command": "codegroups.join",
+        "title": "CodeGroups: Join Session"
+      },
+      {
+        "command": "codegroups.leave",
+        "title": "CodeGroups: Leave Session"
+      },
+      {
+        "command": "codegroups.forceFollow",
+        "title": "CodeGroups: Toggle Force Follow"
+      }
+    ],
+    "configuration": {
+      "title": "CodeGroups",
+      "properties": {
+        "codegroups.relayUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Relay address as host:port, for example relay.example.net:8787."
+        },
+        "codegroups.relaySecret": {
+          "type": "string",
+          "default": "",
+          "description": "The relay secret printed by the relay at startup."
+        },
+        "codegroups.displayName": {
+          "type": "string",
+          "default": "",
+          "description": "The name other participants see. Defaults to your OS user name."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/",
+    "check": "find src relay shared tests -name '*.js' -print0 | xargs -0 -n1 node --check"
+  }
+}
