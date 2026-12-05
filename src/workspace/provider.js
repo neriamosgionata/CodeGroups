@@ -10,7 +10,6 @@ class RemoteFileSystemProvider {
   constructor() {
     this.session = null;
     this.online = true;
-    this.versions = new Map();
     this.emitter = new vscode.EventEmitter();
     this.onDidChangeFile = this.emitter.event;
   }
@@ -27,10 +26,6 @@ class RemoteFileSystemProvider {
 
   setOnline(online) {
     this.online = online;
-  }
-
-  getVersion(relative) {
-    return this.versions.get(relative) || 0;
   }
 
   requireSession() {
@@ -61,7 +56,6 @@ class RemoteFileSystemProvider {
       offset = data.next;
     }
     const bytes = Buffer.concat(chunks);
-    this.versions.set(relative, version);
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 

@@ -15,7 +15,7 @@ class HostSession {
     this.onState = onState;
     this.room = client.room;
     this.guests = new Map();
-    this.follow = { active: false, path: null, selection: null };
+    this.follow = { active: false };
     this.subscriptions = [];
     this.followSubscriptions = [];
     this.authority = new DocumentAuthority({
@@ -224,10 +224,9 @@ class HostSession {
   async handleSave(guest, inner) {
     try {
       await this.authority.save(inner.path);
-      this.send(guest.id, { k: 'saved', id: inner.id });
-      this.broadcast({ k: 'saved', path: inner.path, id: inner.id });
+      this.send(guest.id, { k: 'saved', id: inner.id, path: inner.path });
     } catch (error) {
-      this.send(guest.id, { k: 'error', id: inner.id, message: error.message });
+      this.send(guest.id, { k: 'saved', id: inner.id, path: inner.path, error: error.message });
     }
   }
 
@@ -261,9 +260,12 @@ class HostSession {
     if (!path) {
       return;
     }
-    this.follow.path = path;
-    this.follow.selection = { anchor: selection.anchor.line, active: selection.active.line };
-    this.broadcast({ k: 'follow', active: true, path, selection: this.follow.selection });
+    this.broadcast({
+      k: 'follow',
+      active: true,
+      path,
+      selection: { anchor: selection.anchor.line, active: selection.active.line }
+    });
   }
 
   async toggleFollow() {

@@ -135,12 +135,9 @@ class RelayClient extends EventEmitter {
     }
   }
 
-  send(message, { droppable = false } = {}) {
+  send(message) {
     if (this.state === 'connected') {
       return this.sendRaw(message);
-    }
-    if (droppable) {
-      return false;
     }
     if (this.queue.length >= this.maxQueued) {
       return false;

@@ -54,7 +54,7 @@ class GuestSession {
         return;
       }
       const relative = pathFor(document.uri);
-      this.remoteDocuments.attach(document, this.provider.getVersion(relative));
+      this.remoteDocuments.attach(document);
     }));
     this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection((event) => {
       if (event.textEditor.document.uri.scheme !== 'codegroups') {
@@ -70,6 +70,14 @@ class GuestSession {
     this.subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(() => this.renderPresence()));
   }
 
+  rejectPending(map) {
+    for (const entry of map.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error('The session reconnected.'));
+    }
+    map.clear();
+  }
+
   markOffline() {
     this.provider.setOnline(false);
     this.remoteDocuments.setOnline(false);
@@ -81,16 +89,8 @@ class GuestSession {
   beginHandshake() {
     this.channel = null;
     this.hello = null;
-    for (const pending of this.requests.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error('The session reconnected.'));
-    }
-    this.requests.clear();
-    for (const pending of this.saves.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error('The session reconnected.'));
-    }
-    this.saves.clear();
+    this.rejectPending(this.requests);
+    this.rejectPending(this.saves);
     const hello = guestHello({ contentSecret: this.invite.contentSecret, room: this.room, guestId: this.client.readyId });
     this.hello = hello;
     this.client.sendData(encodeEnvelope(hello.message));
@@ -157,7 +157,6 @@ class GuestSession {
         this.remoteDocuments.onRemoteOp(inner.path, inner.op);
         return;
       case 'ack':
-        this.remoteDocuments.onAck(inner.path, inner.opId, inner.version);
         return;
       case 'snapshot':
         this.remoteDocuments.onSnapshot(inner.path, inner.text, inner.version);
@@ -171,7 +170,9 @@ class GuestSession {
         this.follow.apply(inner);
         return;
       case 'saved':
-        this.resolveSave(inner.id, null);
+        if (inner.id !== undefined) {
+          this.resolveSave(inner.id, inner.error || null);
+        }
         return;
       case 'response':
         this.resolveRequest(inner);

@@ -1,11 +1,5 @@
 const os = require('node:os');
 
-const DEFAULTS = {
-  relayUrl: '',
-  relaySecret: '',
-  displayName: ''
-};
-
 function read() {
   const vscode = require('vscode');
   const cfg = vscode.workspace.getConfiguration('codegroups');
@@ -13,7 +7,7 @@ function read() {
   const relaySecret = String(cfg.get('relaySecret') || '').trim();
   const configuredName = String(cfg.get('displayName') || '').trim();
   const displayName = configuredName || os.userInfo().username;
-  return { ...DEFAULTS, relayUrl, relaySecret, displayName };
+  return { relayUrl, relaySecret, displayName };
 }
 
 function requireRelay(config) {
@@ -39,4 +33,4 @@ function parseRelayAddress(value) {
   return { host: match[1], port };
 }
 
-module.exports = { DEFAULTS, read, requireRelay, parseRelayAddress };
+module.exports = { read, requireRelay, parseRelayAddress };

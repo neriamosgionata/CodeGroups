@@ -35,8 +35,4 @@ function attachStatusBar(context) {
   return singleton;
 }
 
-function currentStatus() {
-  return singleton;
-}
-
-module.exports = { attachStatusBar, currentStatus };
+module.exports = { attachStatusBar };

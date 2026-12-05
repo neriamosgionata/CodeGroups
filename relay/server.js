@@ -43,6 +43,11 @@ function createRelay(options = {}) {
     connection.send({ t: 'error', code, message });
   }
 
+  function deny(connection, code, message) {
+    sendError(connection, code, message);
+    connection.destroy();
+  }
+
   function send(connection, message) {
     if (!connection.alive) {
       return;
@@ -62,7 +67,7 @@ function createRelay(options = {}) {
     }
   }
 
-  function makeConnection(socket, ip) {
+  function makeConnection(socket) {
     const connection = {
       id: null,
       role: null,
@@ -100,11 +105,7 @@ function createRelay(options = {}) {
   function endRoom(room, code) {
     rooms.delete(room.id);
     tombstone(room.id);
-    room.closeGuests(code);
-    if (room.host) {
-      room.host.close();
-    }
-    room.host = null;
+    room.closeAll(code);
   }
 
   function detachHost(room) {
@@ -122,18 +123,15 @@ function createRelay(options = {}) {
     try {
       validateRelayMessage(message);
     } catch (error) {
-      sendError(connection, 'auth', 'Authentication failed.');
-      connection.destroy();
+      deny(connection, 'auth', 'Authentication failed.');
       return;
     }
     if (message.nonce !== connection.nonce) {
-      sendError(connection, 'auth', 'Authentication failed.');
-      connection.destroy();
+      deny(connection, 'auth', 'Authentication failed.');
       return;
     }
     if (!verifyHmac(secret, message.proof, 'codegroups/relay/v1', message.room, message.role, message.nonce, message.clientNonce)) {
-      sendError(connection, 'auth', 'Authentication failed.');
-      connection.destroy();
+      deny(connection, 'auth', 'Authentication failed.');
       return;
     }
 
@@ -142,14 +140,12 @@ function createRelay(options = {}) {
 
     if (message.role === 'host') {
       if (tombstones.has(roomId)) {
-        sendError(connection, 'ended', 'That session has ended.');
-        connection.destroy();
+        deny(connection, 'ended', 'That session has ended.');
         return;
       }
       if (existing) {
         if (existing.host) {
-          sendError(connection, 'room-taken', 'A host is already in that room.');
-          connection.destroy();
+          deny(connection, 'room-taken', 'A host is already in that room.');
           return;
         }
         existing.attachHost(connection);
@@ -175,18 +171,15 @@ function createRelay(options = {}) {
 
     if (message.role === 'guest') {
       if (!existing && tombstones.has(roomId)) {
-        sendError(connection, 'ended', 'That session has ended.');
-        connection.destroy();
+        deny(connection, 'ended', 'That session has ended.');
         return;
       }
       if (!existing) {
-        sendError(connection, 'not-found', 'No such session.');
-        connection.destroy();
+        deny(connection, 'not-found', 'No such session.');
         return;
       }
       if (existing.guestCount() >= MAX_GUESTS) {
-        sendError(connection, 'full', 'That session is full.');
-        connection.destroy();
+        deny(connection, 'full', 'That session is full.');
         return;
       }
       const id = randomHex(6);
@@ -200,8 +193,7 @@ function createRelay(options = {}) {
       return;
     }
 
-    sendError(connection, 'auth', 'Authentication failed.');
-    connection.destroy();
+    deny(connection, 'auth', 'Authentication failed.');
   }
 
   function handleData(connection, message) {
@@ -279,7 +271,7 @@ function createRelay(options = {}) {
       return;
     }
     perIp.set(ip, (perIp.get(ip) || 0) + 1);
-    const connection = makeConnection(socket, ip);
+    const connection = makeConnection(socket);
     connections.add(connection);
     connection.send({ t: 'challenge', nonce: connection.nonce });
 
@@ -314,7 +306,12 @@ function createRelay(options = {}) {
       clearTimeout(authTimer);
       connection.alive = false;
       connections.delete(connection);
-      perIp.set(ip, Math.max(0, (perIp.get(ip) || 1) - 1));
+      const remaining = (perIp.get(ip) || 1) - 1;
+      if (remaining <= 0) {
+        perIp.delete(ip);
+      } else {
+        perIp.set(ip, remaining);
+      }
       if (!connection.authed || !connection.room) {
         return;
       }

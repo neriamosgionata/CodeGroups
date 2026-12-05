@@ -1,7 +1,6 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const vscode = require('vscode');
-const { PathError, isGuestWritable, isInside, normalizeRelative } = require('../util/paths');
+const { isGuestWritable, isInside, normalizeRelative } = require('../util/paths');
 
 class FileError extends Error {
   constructor(message, code = 'unknown') {
@@ -88,7 +87,6 @@ async function saveThroughDocument(document) {
 
 module.exports = {
   FileError,
-  PathError,
   contained,
   ensureWritable,
   list,

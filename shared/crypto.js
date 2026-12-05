@@ -118,17 +118,12 @@ function relayProof(secret, room, role, nonce, clientNonce) {
   return hmac(secret, 'codegroups/relay/v1', room, role, nonce, clientNonce);
 }
 
-function fingerprint(secret) {
-  return crypto.createHash('sha256').update(secretBuffer(secret)).digest('hex').slice(0, 16);
-}
-
 module.exports = {
   CryptoError,
   SECRET_BYTES,
   decrypt,
   deriveKeys,
   encrypt,
-  fingerprint,
   hkdf,
   hmac,
   isSecret,

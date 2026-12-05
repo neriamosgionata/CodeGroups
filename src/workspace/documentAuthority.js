@@ -102,14 +102,14 @@ class DocumentAuthority {
   async read(relative) {
     const entry = this.entries.get(relative);
     if (entry) {
-      return { bytes: Buffer.from(entry.document.getText(), 'utf8'), version: entry.state.version, text: true };
+      return { bytes: Buffer.from(entry.document.getText(), 'utf8'), version: entry.state.version };
     }
     const bytes = await readBytes(this.rootUri, relative);
     if (probablyBinary(bytes)) {
-      return { bytes, version: 0, text: false };
+      return { bytes, version: 0 };
     }
     const opened = await this.entry(relative);
-    return { bytes: Buffer.from(opened.document.getText(), 'utf8'), version: opened.state.version, text: true };
+    return { bytes: Buffer.from(opened.document.getText(), 'utf8'), version: opened.state.version };
   }
 
   async save(relative) {

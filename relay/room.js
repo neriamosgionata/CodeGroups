@@ -32,10 +32,6 @@ class Room {
     this.guests.delete(id);
   }
 
-  hasGuest(id) {
-    return this.guests.has(id);
-  }
-
   guestIds() {
     return [...this.guests.keys()];
   }
@@ -59,15 +55,6 @@ class Room {
     }
     guest.send(message);
     return true;
-  }
-
-  sendToAllGuests(message) {
-    let sent = 0;
-    for (const guest of this.guests.values()) {
-      guest.send(message);
-      sent += 1;
-    }
-    return sent;
   }
 
   closeGuests(code) {

@@ -12,7 +12,7 @@ class RemoteDocuments {
     this.subscription = vscode.workspace.onDidChangeTextDocument((event) => this.onChange(event));
   }
 
-  attach(document, version) {
+  attach(document) {
     const path = pathFor(document.uri);
     if (this.entries.has(path)) {
       return this.entries.get(path);
@@ -22,7 +22,6 @@ class RemoteDocuments {
       uri: document.uri,
       document,
       state: createState(document.getText()),
-      confirmedVersion: version || 0,
       queue: Promise.resolve()
     };
     this.entries.set(path, entry);
@@ -68,13 +67,6 @@ class RemoteDocuments {
     }
     if (result.op) {
       await reconcileDocument(entry, result.text);
-    }
-  }
-
-  onAck(path, opId, version) {
-    const entry = this.entries.get(path);
-    if (entry) {
-      entry.confirmedVersion = Math.max(entry.confirmedVersion, version);
     }
   }
 
