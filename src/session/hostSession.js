@@ -18,6 +18,7 @@ class HostSession {
     this.guests = new Map();
     this.follow = { active: false, path: null, selection: null };
     this.subscriptions = [];
+    this.followSubscriptions = [];
     this.authority = new DocumentAuthority({
       rootUri,
       onOp: ({ path, op }) => this.broadcast({ k: 'op', path, op })
@@ -30,6 +31,9 @@ class HostSession {
   }
 
   bindClient() {
+    this.client.on('ready', () => {
+      this.guests.clear();
+    });
     this.client.on('guest-joined', (message) => this.onGuestJoined(message));
     this.client.on('guest-left', (message) => this.onGuestLeft(message));
     this.client.on('data', (message) => this.onData(message));
@@ -197,8 +201,16 @@ class HostSession {
         this.send(guest.id, { k: 'snapshot', path: inner.path, text: result.snapshot.text, version: result.snapshot.version });
         return;
       }
-      this.send(guest.id, { k: 'ack', path: inner.path, opId: inner.op.opId, version: result.ack });
       if (result.op) {
+        const transformed = result.op.start !== inner.op.start
+          || result.op.end !== inner.op.end
+          || result.op.text !== inner.op.text;
+        if (transformed) {
+          const state = await this.authority.snapshot(inner.path);
+          this.send(guest.id, { k: 'snapshot', path: inner.path, text: state.text, version: state.version });
+        } else {
+          this.send(guest.id, { k: 'ack', path: inner.path, opId: inner.op.opId, version: result.ack });
+        }
         for (const other of this.guests.values()) {
           if (other.id !== guest.id && other.channel) {
             this.send(other.id, { k: 'op', path: inner.path, op: result.op });
@@ -251,7 +263,7 @@ class HostSession {
       this.follow.path = path;
       this.follow.selection = { anchor: editor.selection.anchor.line, active: editor.selection.active.line };
       this.broadcast({ k: 'follow', active: true, path, selection: this.follow.selection });
-      this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection((event) => {
+      this.followSubscriptions.push(vscode.window.onDidChangeTextEditorSelection((event) => {
         if (!this.follow.active) {
           return;
         }
@@ -263,7 +275,7 @@ class HostSession {
         this.follow.selection = { anchor: event.selections[0].anchor.line, active: event.selections[0].active.line };
         this.broadcast({ k: 'follow', active: true, path: nextPath, selection: this.follow.selection });
       }));
-      this.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((editorAfter) => {
+      this.followSubscriptions.push(vscode.window.onDidChangeActiveTextEditor((editorAfter) => {
         if (!this.follow.active || !editorAfter) {
           return;
         }
@@ -276,12 +288,18 @@ class HostSession {
         this.broadcast({ k: 'follow', active: true, path: nextPath, selection: this.follow.selection });
       }));
     } else {
+      for (const subscription of this.followSubscriptions.splice(0)) {
+        subscription.dispose();
+      }
       this.broadcast({ k: 'follow', active: false });
     }
     return this.follow.active;
   }
 
   end() {
+    for (const subscription of this.followSubscriptions.splice(0)) {
+      subscription.dispose();
+    }
     for (const subscription of this.subscriptions.splice(0)) {
       subscription.dispose();
     }

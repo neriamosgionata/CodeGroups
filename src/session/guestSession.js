@@ -85,6 +85,18 @@ class GuestSession {
   }
 
   beginHandshake() {
+    this.channel = null;
+    this.hello = null;
+    for (const pending of this.requests.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('The session reconnected.'));
+    }
+    this.requests.clear();
+    for (const pending of this.saves.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('The session reconnected.'));
+    }
+    this.saves.clear();
     const hello = guestHello({ contentSecret: this.invite.contentSecret, room: this.room, guestId: this.client.readyId });
     this.hello = hello;
     this.client.sendData(Buffer.from(JSON.stringify(hello.message), 'utf8').toString('base64'));
