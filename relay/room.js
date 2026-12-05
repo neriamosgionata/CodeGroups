@@ -70,12 +70,16 @@ class Room {
     return sent;
   }
 
-  closeAll(code) {
+  closeGuests(code) {
     for (const guest of this.guests.values()) {
       guest.send({ t: 'bye', code });
       guest.close();
     }
     this.guests.clear();
+  }
+
+  closeAll(code) {
+    this.closeGuests(code);
     if (this.host) {
       this.host.send({ t: 'bye', code });
       this.host.close();

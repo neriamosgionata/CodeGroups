@@ -93,6 +93,18 @@ function hostAccept({ contentSecret, room, guestId, hello }) {
   };
 }
 
+function encodeEnvelope(value) {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64');
+}
+
+function decodeEnvelope(text) {
+  try {
+    return JSON.parse(Buffer.from(String(text), 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 function guestAccept({ contentSecret, room, guestId, hello, reply }) {
   if (!reply || reply.hs !== 'host' || reply.v !== E2E_VERSION || reply.room !== room || reply.guestId !== guestId) {
     throw new ChannelError('Host handshake is invalid.');
@@ -105,4 +117,14 @@ function guestAccept({ contentSecret, room, guestId, hello, reply }) {
   return new Channel({ keys, role: 'guest', room, guestId, sendEpoch: hello.epoch, recvEpoch: reply.epoch });
 }
 
-module.exports = { Channel, ChannelError, E2E_VERSION, guestAccept, guestHello, hostAccept, randomEpoch };
+module.exports = {
+  Channel,
+  ChannelError,
+  E2E_VERSION,
+  decodeEnvelope,
+  encodeEnvelope,
+  guestAccept,
+  guestHello,
+  hostAccept,
+  randomEpoch
+};

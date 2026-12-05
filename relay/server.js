@@ -100,11 +100,7 @@ function createRelay(options = {}) {
   function endRoom(room, code) {
     rooms.delete(room.id);
     tombstone(room.id);
-    room.sendToAllGuests({ t: 'bye', code });
-    for (const guest of room.guests.values()) {
-      guest.close();
-    }
-    room.guests.clear();
+    room.closeGuests(code);
     if (room.host) {
       room.host.close();
     }
@@ -113,11 +109,7 @@ function createRelay(options = {}) {
 
   function detachHost(room) {
     room.detachHost();
-    room.sendToAllGuests({ t: 'bye', code: 'host-lost' });
-    for (const guest of room.guests.values()) {
-      guest.close();
-    }
-    room.guests.clear();
+    room.closeGuests('host-lost');
     later(() => {
       const current = rooms.get(room.id);
       if (current === room && !room.host) {

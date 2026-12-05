@@ -1,5 +1,6 @@
 const vscode = require('vscode');
-const { applyOp, createState, diff, recordLocal, snapshot } = require('./syncEngine');
+const { applyOp, createState, recordLocal, snapshot } = require('./syncEngine');
+const { reconcileDocument } = require('./reconcile');
 const { ensureWritable, readBytes, saveThroughDocument } = require('./hostFiles');
 const { isGuestWritable } = require('../util/paths');
 
@@ -90,37 +91,12 @@ class DocumentAuthority {
       if (result.duplicate || result.noop) {
         return { ack: result.version };
       }
-      const reconciled = await this.reconcile(entry, result.text);
+      const reconciled = await reconcileDocument(entry, result.text, { retryDelayMs: 5 });
       if (!reconciled) {
         return { snapshot: snapshot(entry.state) };
       }
       return { ack: result.version, op: result.op };
     });
-  }
-
-  async reconcile(entry, target) {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const current = entry.document.getText();
-      if (current === target) {
-        return true;
-      }
-      const change = diff(current, target);
-      if (!change) {
-        return true;
-      }
-      const edit = new vscode.WorkspaceEdit();
-      edit.replace(
-        entry.uri,
-        new vscode.Range(entry.document.positionAt(change.start), entry.document.positionAt(change.end)),
-        change.text
-      );
-      const applied = await vscode.workspace.applyEdit(edit);
-      if (applied) {
-        return true;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    return entry.document.getText() === target;
   }
 
   async read(relative) {

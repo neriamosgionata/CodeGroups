@@ -1,5 +1,5 @@
-const { isBase64, isRoom } = require('../../shared/protocol');
-const { randomHex, randomSecret, SECRET_BYTES } = require('../../shared/crypto');
+const { isRoom } = require('../../shared/protocol');
+const { isSecret, randomHex, randomSecret } = require('../../shared/crypto');
 
 const PREFIX = 'codegroups://join/';
 const INVITE_VERSION = 1;
@@ -23,7 +23,7 @@ function createInvite({ relay, room, relaySecret, contentSecret }) {
     throw new InviteError('Room id is invalid.');
   }
   for (const [name, secret] of [['relay secret', relaySecret], ['content secret', contentSecret]]) {
-    if (!isBase64(secret) || Buffer.from(secret, 'base64').length !== SECRET_BYTES) {
+    if (!isSecret(secret)) {
       throw new InviteError(`${name} must be 32 base64-encoded bytes.`);
     }
   }
@@ -58,7 +58,7 @@ function parseInvite(value) {
     throw new InviteError('The invite has no valid room id.');
   }
   for (const [name, secret] of [['relay secret', payload.relaySecret], ['content secret', payload.contentSecret]]) {
-    if (!isBase64(secret) || Buffer.from(secret, 'base64').length !== SECRET_BYTES) {
+    if (!isSecret(secret)) {
       throw new InviteError(`The invite ${name} is invalid.`);
     }
   }

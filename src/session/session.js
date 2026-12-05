@@ -144,7 +144,7 @@ class Session {
         this.client.close();
       }
     } catch {
-      // Ignore shutdown errors.
+      // Teardown continues even if a socket is already gone.
     }
   }
 }

@@ -105,6 +105,15 @@ function decrypt(key, epoch, sequence, aad, data) {
   }
 }
 
+function isSecret(value) {
+  try {
+    secretBuffer(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function relayProof(secret, room, role, nonce, clientNonce) {
   return hmac(secret, 'codegroups/relay/v1', room, role, nonce, clientNonce);
 }
@@ -122,6 +131,7 @@ module.exports = {
   fingerprint,
   hkdf,
   hmac,
+  isSecret,
   nonceFor,
   randomHex,
   randomSecret,

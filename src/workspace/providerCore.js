@@ -44,17 +44,12 @@ function decodeRead(payload) {
   return { bytes: assembleChunks(payload.data), version: payload.version };
 }
 
-function encodeSave(relative) {
-  return { path: normalizeRelative(relative) };
-}
-
 module.exports = {
   CHUNK_BYTES,
   ProviderError,
   assembleChunks,
   chunkBuffer,
   decodeRead,
-  encodeSave,
   pathFor,
   readPayload,
   uriFor

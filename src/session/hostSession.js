@@ -1,9 +1,8 @@
 const vscode = require('vscode');
-const { guestHello, hostAccept } = require('./channel');
+const { hostAccept } = require('./channel');
 const { DocumentAuthority } = require('../workspace/documentAuthority');
 const hostFiles = require('../workspace/hostFiles');
 const { readPayload } = require('../workspace/providerCore');
-const { randomHex } = require('../../shared/crypto');
 const { isInside } = require('../util/paths');
 const { COLORS, createRoster } = require('./roster');
 
@@ -251,6 +250,16 @@ class HostSession {
     }
   }
 
+  publishFollow(editor, selection = editor.selection) {
+    const path = this.relativeOf(editor.document.uri);
+    if (!path) {
+      return;
+    }
+    this.follow.path = path;
+    this.follow.selection = { anchor: selection.anchor.line, active: selection.active.line };
+    this.broadcast({ k: 'follow', active: true, path, selection: this.follow.selection });
+  }
+
   async toggleFollow() {
     this.follow.active = !this.follow.active;
     if (this.follow.active) {
@@ -259,33 +268,16 @@ class HostSession {
         this.follow.active = false;
         throw new Error('Open a file before starting force-follow.');
       }
-      const path = this.relativeOf(editor.document.uri);
-      this.follow.path = path;
-      this.follow.selection = { anchor: editor.selection.anchor.line, active: editor.selection.active.line };
-      this.broadcast({ k: 'follow', active: true, path, selection: this.follow.selection });
+      this.publishFollow(editor);
       this.followSubscriptions.push(vscode.window.onDidChangeTextEditorSelection((event) => {
-        if (!this.follow.active) {
-          return;
+        if (this.follow.active) {
+          this.publishFollow(event.textEditor, event.selections[0]);
         }
-        const nextPath = this.relativeOf(event.textEditor.document.uri);
-        if (!nextPath) {
-          return;
-        }
-        this.follow.path = nextPath;
-        this.follow.selection = { anchor: event.selections[0].anchor.line, active: event.selections[0].active.line };
-        this.broadcast({ k: 'follow', active: true, path: nextPath, selection: this.follow.selection });
       }));
       this.followSubscriptions.push(vscode.window.onDidChangeActiveTextEditor((editorAfter) => {
-        if (!this.follow.active || !editorAfter) {
-          return;
+        if (this.follow.active && editorAfter) {
+          this.publishFollow(editorAfter);
         }
-        const nextPath = this.relativeOf(editorAfter.document.uri);
-        if (!nextPath) {
-          return;
-        }
-        this.follow.path = nextPath;
-        this.follow.selection = { anchor: editorAfter.selection.anchor.line, active: editorAfter.selection.active.line };
-        this.broadcast({ k: 'follow', active: true, path: nextPath, selection: this.follow.selection });
       }));
     } else {
       for (const subscription of this.followSubscriptions.splice(0)) {

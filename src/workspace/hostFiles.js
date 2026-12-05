@@ -95,6 +95,5 @@ module.exports = {
   readBytes,
   resolve,
   saveThroughDocument,
-  stat,
-  vscode
+  stat
 };

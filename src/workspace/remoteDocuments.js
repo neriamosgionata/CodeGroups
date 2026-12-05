@@ -1,5 +1,6 @@
 const vscode = require('vscode');
-const { applyOp, applySnapshot, createState, diff, recordLocal } = require('./syncEngine');
+const { applyOp, applySnapshot, createState, recordLocal } = require('./syncEngine');
+const { reconcileDocument } = require('./reconcile');
 const { pathFor } = require('./providerCore');
 
 class RemoteDocuments {
@@ -66,7 +67,7 @@ class RemoteDocuments {
       return;
     }
     if (result.op) {
-      await this.reconcile(entry, result.text);
+      await reconcileDocument(entry, result.text);
     }
   }
 
@@ -83,30 +84,7 @@ class RemoteDocuments {
       return;
     }
     applySnapshot(entry.state, { text, version });
-    await this.reconcile(entry, text);
-  }
-
-  async reconcile(entry, target) {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const current = entry.document.getText();
-      if (current === target) {
-        return true;
-      }
-      const change = diff(current, target);
-      if (!change) {
-        return true;
-      }
-      const edit = new vscode.WorkspaceEdit();
-      edit.replace(
-        entry.uri,
-        new vscode.Range(entry.document.positionAt(change.start), entry.document.positionAt(change.end)),
-        change.text
-      );
-      if (await vscode.workspace.applyEdit(edit)) {
-        return true;
-      }
-    }
-    return false;
+    await reconcileDocument(entry, text);
   }
 
   setOnline(online) {

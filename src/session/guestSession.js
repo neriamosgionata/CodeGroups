@@ -1,8 +1,8 @@
-const { guestAccept, guestHello } = require('./channel');
+const { decodeEnvelope, encodeEnvelope, guestAccept, guestHello } = require('./channel');
 const { RemoteDocuments } = require('../workspace/remoteDocuments');
 const { PresenceDecorations } = require('../presence/decorations');
 const { FollowController } = require('../presence/follow');
-const { pathFor } = require('../workspace/providerCore');
+const { pathFor, uriFor } = require('../workspace/providerCore');
 const vscode = require('vscode');
 
 class GuestSession {
@@ -22,7 +22,7 @@ class GuestSession {
     this.roster = [];
     this.presences = [];
     this.follow = new FollowController({
-      resolveUri: (relative) => vscode.Uri.parse(`codegroups://${this.room}/${relative}`),
+      resolveUri: (relative) => vscode.Uri.from(uriFor(this.room, relative)),
       onNotice: (message) => vscode.window.showInformationMessage(message)
     });
     this.decorations = new PresenceDecorations();
@@ -38,29 +38,15 @@ class GuestSession {
     this.client.on('data', (message) => this.onData(message));
     this.client.on('state', (state) => {
       if (state === 'offline') {
-        this.provider.setOnline(false);
-        this.remoteDocuments.setOnline(false);
-        if (this.onState) {
-          this.onState('offline');
-        }
+        this.markOffline();
       }
     });
     this.client.on('bye', (message) => {
       if (message.code === 'host-ended' || message.code === 'host-lost') {
-        this.provider.setOnline(false);
-        this.remoteDocuments.setOnline(false);
-        if (this.onState) {
-          this.onState('offline');
-        }
+        this.markOffline();
       }
     });
-    this.client.on('relay-error', () => {
-      this.provider.setOnline(false);
-      this.remoteDocuments.setOnline(false);
-      if (this.onState) {
-        this.onState('offline');
-      }
-    });
+    this.client.on('relay-error', () => this.markOffline());
 
     this.subscriptions = [];
     this.subscriptions.push(vscode.workspace.onDidOpenTextDocument((document) => {
@@ -84,6 +70,14 @@ class GuestSession {
     this.subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(() => this.renderPresence()));
   }
 
+  markOffline() {
+    this.provider.setOnline(false);
+    this.remoteDocuments.setOnline(false);
+    if (this.onState) {
+      this.onState('offline');
+    }
+  }
+
   beginHandshake() {
     this.channel = null;
     this.hello = null;
@@ -99,14 +93,17 @@ class GuestSession {
     this.saves.clear();
     const hello = guestHello({ contentSecret: this.invite.contentSecret, room: this.room, guestId: this.client.readyId });
     this.hello = hello;
-    this.client.sendData(Buffer.from(JSON.stringify(hello.message), 'utf8').toString('base64'));
+    this.client.sendData(encodeEnvelope(hello.message));
   }
 
   onData(message) {
     if (!this.channel) {
       let reply;
       try {
-        reply = JSON.parse(Buffer.from(String(message.payload), 'base64').toString('utf8'));
+        reply = decodeEnvelope(message.payload);
+        if (!reply) {
+          return;
+        }
         this.channel = guestAccept({
           contentSecret: this.invite.contentSecret,
           room: this.room,
@@ -198,71 +195,59 @@ class GuestSession {
     }
   }
 
-  request(op, args = {}) {
+  pending(map, prefix, build, timeoutMessage) {
     if (!this.channel) {
       return Promise.reject(new Error('The session is not connected.'));
     }
     this.requestCounter += 1;
-    const id = `r${this.requestCounter}`;
+    const id = `${prefix}${this.requestCounter}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.requests.delete(id);
-        reject(new Error('The host did not answer.'));
+        map.delete(id);
+        reject(new Error(timeoutMessage));
       }, 15_000);
-      this.requests.set(id, { resolve, reject, timer });
-      if (!this.send({ k: 'request', id, op, ...args })) {
+      map.set(id, { resolve, reject, timer });
+      if (!this.send(build(id))) {
         clearTimeout(timer);
-        this.requests.delete(id);
+        map.delete(id);
         reject(new Error('The session is not connected.'));
       }
     });
   }
 
+  request(op, args = {}) {
+    return this.pending(this.requests, 'r', (id) => ({ k: 'request', id, op, ...args }), 'The host did not answer.');
+  }
+
   resolveRequest(message) {
-    const pending = this.requests.get(message.id);
-    if (!pending) {
+    const entry = this.requests.get(message.id);
+    if (!entry) {
       return;
     }
-    clearTimeout(pending.timer);
+    clearTimeout(entry.timer);
     this.requests.delete(message.id);
     if (message.ok === false || message.k === 'error') {
-      pending.reject(new Error(message.error || message.message || 'The host refused the request.'));
+      entry.reject(new Error(message.error || message.message || 'The host refused the request.'));
     } else {
-      pending.resolve(message.data);
+      entry.resolve(message.data);
     }
   }
 
   save(path) {
-    if (!this.channel) {
-      return Promise.reject(new Error('The session is not connected.'));
-    }
-    this.requestCounter += 1;
-    const id = `s${this.requestCounter}`;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.saves.delete(id);
-        reject(new Error('The host did not confirm the save.'));
-      }, 15_000);
-      this.saves.set(id, { resolve, reject, timer });
-      if (!this.send({ k: 'save', path, id })) {
-        clearTimeout(timer);
-        this.saves.delete(id);
-        reject(new Error('The session is not connected.'));
-      }
-    });
+    return this.pending(this.saves, 's', (id) => ({ k: 'save', path, id }), 'The host did not confirm the save.');
   }
 
   resolveSave(id, error) {
-    const pending = this.saves.get(id);
-    if (!pending) {
+    const entry = this.saves.get(id);
+    if (!entry) {
       return;
     }
-    clearTimeout(pending.timer);
+    clearTimeout(entry.timer);
     this.saves.delete(id);
     if (error) {
-      pending.reject(error);
+      entry.reject(error);
     } else {
-      pending.resolve();
+      entry.resolve();
     }
   }
 
