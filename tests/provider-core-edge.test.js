@@ -19,5 +19,6 @@ test('readChunk handles offsets at, past, and before the end', () => {
   assert.deepEqual(readChunk(bytes, 5, 2), { data: '', next: null });
   assert.deepEqual(readChunk(bytes, 99, 2), { data: '', next: null });
   assert.deepEqual(readChunk(bytes, -1, 2), { data: Buffer.from('he').toString('base64'), next: 2 });
+  assert.deepEqual(readChunk(bytes, 0, 0), readChunk(bytes, 0));
   assert.equal(CHUNK_BYTES, 64 * 1024);
 });

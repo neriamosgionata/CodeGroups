@@ -102,6 +102,18 @@ test('heartbeats keep a quiet authenticated session connected', async () => {
   client.close();
 });
 
+test('a peer that stops answering pings is dropped', async () => {
+  const { port } = await start({ idleMs: 4000, pingMs: 30, pongMs: 20, maintenanceMs: 10 });
+  const client = raw(port);
+  await authenticate(client, `room-${randomHex(4)}`, 'host');
+  await Promise.race([
+    client.closed,
+    sleep(800).then(() => {
+      throw new Error('connection stayed alive');
+    })
+  ]);
+});
+
 test('a quiet unresponded connection is closed after the idle window', async () => {
   const { port } = await start({ idleMs: 80, pingMs: 10_000, maintenanceMs: 10 });
   const client = raw(port);

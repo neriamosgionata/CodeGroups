@@ -76,6 +76,18 @@ test('guest file lifecycle operations are refused', async () => {
   }
 });
 
+test('a read response that never advances is rejected', async () => {
+  const provider = new RemoteFileSystemProvider();
+  provider.attachSession({
+    requests: [],
+    async request() {
+      return { data: Buffer.from('a').toString('base64'), next: 0, version: 1 };
+    },
+    async save() {}
+  });
+  await assert.rejects(provider.readFile(vscode.Uri.parse('codegroups://room/a.txt')), /did not advance/);
+});
+
 test('an offline or detached provider is unavailable', async () => {
   const provider = new RemoteFileSystemProvider();
   await assert.rejects(provider.readFile(vscode.Uri.parse('codegroups://room/a.txt')));

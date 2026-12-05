@@ -23,7 +23,8 @@ function pathFor(uri) {
 
 function readChunk(buffer, offset, size = CHUNK_BYTES) {
   const start = Number.isInteger(offset) && offset >= 0 ? offset : 0;
-  const end = Math.min(buffer.length, start + size);
+  const step = Number.isInteger(size) && size > 0 ? size : CHUNK_BYTES;
+  const end = Math.min(buffer.length, start + step);
   return {
     data: buffer.subarray(start, end).toString('base64'),
     next: end < buffer.length ? end : null

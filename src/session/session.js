@@ -35,6 +35,9 @@ class Session {
   }
 
   async start() {
+    if (this.client || this.host) {
+      await this.leave();
+    }
     const config = requireRelay(read());
     const rootUri = this.localRoot();
     const room = newRoomId();

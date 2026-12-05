@@ -63,7 +63,7 @@ class GuestSession {
         return;
       }
       const relative = pathFor(document.uri);
-      this.remoteDocuments.attach(document, this.provider.getVersion(pathFor(document.uri)));
+      this.remoteDocuments.attach(document, this.provider?.getVersion(pathFor(document.uri)) || 0);
     }));
     this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection((event) => {
       if (event.textEditor.document.uri.scheme !== 'codegroups') {
@@ -90,7 +90,7 @@ class GuestSession {
   }
 
   markOffline() {
-    this.provider.setOnline(false);
+    this.provider?.setOnline(false);
     this.remoteDocuments.setOnline(false);
     if (this.onState) {
       this.onState('offline');
@@ -125,7 +125,7 @@ class GuestSession {
       } catch {
         return;
       }
-      this.provider.setOnline(true);
+      this.provider?.setOnline(true);
       this.remoteDocuments.setOnline(true);
       if (this.onState) {
         this.onState('connected');

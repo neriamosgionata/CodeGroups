@@ -75,6 +75,36 @@ test('a malformed JSON frame is reported', async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+test('a non-terminal relay error keeps the client connected', async () => {
+  let receivedPong = false;
+  const { server, port } = await fakeServer((socket) => {
+    const { FrameDecoder } = require('../shared/framing');
+    const decoder = new FrameDecoder();
+    socket.on('data', (chunk) => {
+      for (const frame of decoder.push(chunk)) {
+        const message = JSON.parse(frame.payload.toString());
+        if (message.t === 'auth') {
+          socket.write(encode(KIND_CONTROL, { t: 'ready', role: 'host', id: 'host', room: 'room' }));
+          socket.write(encode(KIND_CONTROL, { t: 'error', code: 'bad-route', message: 'ignored' }));
+          socket.write(encode(KIND_CONTROL, { t: 'ping' }));
+        } else if (message.t === 'pong') {
+          receivedPong = true;
+        }
+      }
+    });
+    socket.write(encode(KIND_CONTROL, { t: 'challenge', nonce: 'n' }));
+  });
+  const client = clientFor(port);
+  const error = new Promise((resolve) => client.once('relay-error', resolve));
+  client.connect();
+  assert.equal((await error).code, 'bad-route');
+  assert.equal(client.state, 'connected');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(receivedPong, true);
+  client.close();
+  await new Promise((resolve) => server.close(resolve));
+});
+
 test('a connection error is surfaced without crashing', async () => {
   const client = clientFor(1);
   const error = new Promise((resolve) => client.once('socket-error', resolve));

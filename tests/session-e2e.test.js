@@ -83,6 +83,38 @@ test('join parks the invite and opens a dedicated window', async () => {
   assert.deepEqual(calls[0].options, { forceNewWindow: true });
 });
 
+test('a guest re-handshakes after the host reconnects within the grace window', async () => {
+  vscode._reset();
+  const port = await startRelay();
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'codegroups-reconnect-'));
+  const root = path.join(base, 'root');
+  await fs.mkdir(root, { recursive: true });
+  await fs.writeFile(path.join(root, 'a.txt'), 'abc', 'utf8');
+
+  vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(root) }];
+  vscode._setConfig({ relayUrl: `127.0.0.1:${port}`, relaySecret: secret, displayName: 'Host' });
+  const host = new Session(context());
+  activeSessions.push(host);
+  await host.start();
+  const invite = vscode.env.clipboard.text;
+  const parsed = parseInvite(invite);
+
+  vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.parse(`codegroups://${parsed.room}/`) }];
+  const guest = new Session(context(new Map([[inviteKey(parsed.room), invite]])));
+  activeSessions.push(guest);
+  const guestStates = [];
+  guest.status = { set: (state) => guestStates.push(state) };
+  await guest.startGuestFromWindow();
+  await waitFor(() => guestStates.includes('connected'));
+
+  host.client.socket.destroy();
+  await waitFor(() => guestStates.filter((state) => state === 'connected').length >= 2, 8000);
+  assert.ok(guestStates.includes('offline'));
+  assert.equal(guest.state, 'connected');
+
+  await fs.rm(base, { recursive: true, force: true });
+});
+
 test('a host and guest session exchange an edit and a save over the relay', async () => {
   vscode._reset();
   const port = await startRelay();

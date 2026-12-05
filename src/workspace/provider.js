@@ -58,6 +58,9 @@ class RemoteFileSystemProvider {
       if (data.next === null || data.next === undefined) {
         break;
       }
+      if (!Number.isInteger(data.next) || data.next <= offset) {
+        throw new Error('The host read response did not advance.');
+      }
       offset = data.next;
     }
     const bytes = Buffer.concat(chunks);
