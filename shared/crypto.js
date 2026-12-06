@@ -120,11 +120,9 @@ function relayProof(secret, room, role, nonce, clientNonce) {
 
 module.exports = {
   CryptoError,
-  SECRET_BYTES,
   decrypt,
   deriveKeys,
   encrypt,
-  hkdf,
   hmac,
   isSecret,
   nonceFor,

@@ -5,7 +5,6 @@ class Room {
     this.id = id;
     this.host = host || null;
     this.guests = new Map();
-    this.createdAt = Date.now();
   }
 
   attachHost(connection) {

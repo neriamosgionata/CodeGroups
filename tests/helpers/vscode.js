@@ -483,4 +483,4 @@ function installVscodeMock() {
   return installed;
 }
 
-module.exports = { createVscode, installVscodeMock };
+module.exports = { installVscodeMock };

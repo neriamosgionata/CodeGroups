@@ -3,7 +3,7 @@ const net = require('node:net');
 
 const { FrameDecoder, FrameError, KIND_CONTROL, KIND_DATA, MAX_ABSOLUTE, decodeJson, encode } = require('../shared/framing');
 const { ProtocolError, validateRelayMessage } = require('../shared/protocol');
-const { randomHex, randomSecret, relayProof, verifyHmac } = require('../shared/crypto');
+const { randomHex, randomSecret, verifyHmac } = require('../shared/crypto');
 const { MAX_GUESTS, Room } = require('./room');
 
 const DEFAULT_PORT = 8787;
@@ -83,7 +83,6 @@ function createRelay(options = {}) {
       role: null,
       room: null,
       nonce: randomHex(16),
-      clientNonce: null,
       alive: true,
       authed: false,
       authFrames: 0,
@@ -155,32 +154,29 @@ function createRelay(options = {}) {
         deny(connection, 'ended', 'That session has ended.');
         return;
       }
-      if (existing) {
-        if (existing.host) {
-          deny(connection, 'room-taken', 'A host is already in that room.');
-          return;
-        }
-        existing.attachHost(connection);
-        connection.role = 'host';
-        connection.room = existing;
-        connection.authed = true;
-        connection.id = 'host';
-        connection.send({ t: 'ready', role: 'host', id: 'host', room: roomId });
-        for (const guestId of existing.guestIds()) {
-          connection.send({ t: 'guest-joined', id: guestId });
-        }
-        for (const guest of existing.guests.values()) {
-          guest.send({ t: 'rejoin' });
-        }
+      if (existing && existing.host) {
+        deny(connection, 'room-taken', 'A host is already in that room.');
         return;
       }
-      const room = new Room(roomId, connection);
-      rooms.set(roomId, room);
+      const room = existing || new Room(roomId, connection);
+      if (existing) {
+        room.attachHost(connection);
+      } else {
+        rooms.set(roomId, room);
+      }
       connection.role = 'host';
       connection.room = room;
       connection.authed = true;
       connection.id = 'host';
       connection.send({ t: 'ready', role: 'host', id: 'host', room: roomId });
+      if (existing) {
+        for (const guestId of room.guestIds()) {
+          connection.send({ t: 'guest-joined', id: guestId });
+        }
+        for (const guest of room.guests.values()) {
+          guest.send({ t: 'rejoin' });
+        }
+      }
       return;
     }
 
@@ -401,7 +397,7 @@ function createRelay(options = {}) {
     return new Promise((resolve) => server.close(() => resolve()));
   }
 
-  return { server, rooms, tombstones, secret, listen, close, relayProof };
+  return { server, listen, close };
 }
 
 function parseArgs(argv) {
@@ -415,7 +411,7 @@ function parseArgs(argv) {
     } else if (arg === '--secret') {
       args.secret = argv[++i];
     } else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node relay/server.js [--port 8787] [--host 0.0.0.0] [--secret <base64>]');
+      console.log('Usage: bun relay/server.js [--port 8787] [--host 0.0.0.0] [--secret <base64>]');
       process.exit(0);
     }
   }
@@ -449,4 +445,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createRelay, parseArgs, relayProof };
+module.exports = { createRelay, parseArgs };

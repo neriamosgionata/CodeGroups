@@ -118,13 +118,10 @@ function guestAccept({ contentSecret, room, guestId, hello, reply }) {
 }
 
 module.exports = {
-  Channel,
   ChannelError,
-  E2E_VERSION,
   decodeEnvelope,
   encodeEnvelope,
   guestAccept,
   guestHello,
-  hostAccept,
-  randomEpoch
+  hostAccept
 };

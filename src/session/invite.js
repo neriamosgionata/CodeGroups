@@ -78,4 +78,4 @@ function newContentSecret() {
   return randomSecret();
 }
 
-module.exports = { InviteError, INVITE_VERSION, PREFIX, createInvite, newContentSecret, newRoomId, parseInvite };
+module.exports = { InviteError, PREFIX, createInvite, newContentSecret, newRoomId, parseInvite };

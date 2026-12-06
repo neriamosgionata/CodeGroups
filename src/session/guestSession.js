@@ -8,13 +8,12 @@ const { validateInner } = require('../../shared/protocol');
 const vscode = require('vscode');
 
 class GuestSession {
-  constructor({ client, invite, displayName, provider, onState, onRoster }) {
+  constructor({ client, invite, displayName, provider, onState }) {
     this.client = client;
     this.invite = invite;
     this.displayName = displayName;
     this.provider = provider;
     this.onState = onState;
-    this.onRoster = onRoster;
     this.room = invite.room;
     this.channel = null;
     this.hello = null;
@@ -164,9 +163,6 @@ class GuestSession {
         return;
       case 'roster':
         this.roster = inner.participants || [];
-        if (this.onRoster) {
-          this.onRoster(this.roster);
-        }
         this.renderPresence();
         return;
       case 'op':

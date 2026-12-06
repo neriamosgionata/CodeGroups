@@ -2,8 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { FrameDecoder, KIND_CONTROL, decodeJson, encode } = require('../shared/framing');
-const { randomHex, randomSecret } = require('../shared/crypto');
-const { createRelay, relayProof } = require('../relay/server');
+const { randomHex, randomSecret, relayProof } = require('../shared/crypto');
+const { createRelay } = require('../relay/server');
 
 const secret = randomSecret();
 const rooms = [];

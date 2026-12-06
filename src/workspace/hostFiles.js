@@ -94,12 +94,10 @@ async function saveThroughDocument(document) {
 }
 
 module.exports = {
-  FileError,
   contained,
   ensureWritable,
   list,
   readBytes,
-  resolve,
   saveThroughDocument,
   stat
 };

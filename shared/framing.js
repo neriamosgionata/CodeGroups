@@ -121,8 +121,6 @@ module.exports = {
   KIND_DATA,
   MAX_ABSOLUTE,
   MAX_CONTROL,
-  MAX_DATA,
   decodeJson,
-  encode,
-  maxForKind
+  encode
 };

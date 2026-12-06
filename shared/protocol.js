@@ -111,12 +111,10 @@ function validateInner(message) {
 }
 
 module.exports = {
-  INNER_KINDS,
   PROTOCOL_VERSION,
   ProtocolError,
   isBase64,
   isRoom,
-  isText,
   validateInner,
   validateRelayMessage
 };

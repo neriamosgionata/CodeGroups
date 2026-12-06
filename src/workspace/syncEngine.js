@@ -286,16 +286,11 @@ function applySnapshot(state, next) {
 }
 
 module.exports = {
-  MAX_HISTORY_BYTES,
-  MAX_HISTORY_OPS,
-  SyncError,
   applyContentChanges,
   applyOp,
   applySnapshot,
-  applyToText,
   createState,
   diff,
   recordLocal,
-  snapshot,
-  transform
+  snapshot
 };

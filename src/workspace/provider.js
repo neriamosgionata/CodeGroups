@@ -121,4 +121,4 @@ class RemoteFileSystemProvider {
   }
 }
 
-module.exports = { RemoteFileSystemProvider, relativeOf };
+module.exports = { RemoteFileSystemProvider };

@@ -135,4 +135,4 @@ class DocumentAuthority {
   }
 }
 
-module.exports = { DocumentAuthority, probablyBinary };
+module.exports = { DocumentAuthority };

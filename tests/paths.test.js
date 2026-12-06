@@ -1,12 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PathError, isGuestWritable, isInside, joinRelative, normalizeRelative } = require('../src/util/paths');
+const { PathError, isGuestWritable, isInside, normalizeRelative } = require('../src/util/paths');
 
 test('normal paths are accepted and normalized', () => {
   assert.equal(normalizeRelative('src/app.js'), 'src/app.js');
   assert.equal(normalizeRelative('./src//app.js'), 'src/app.js');
   assert.equal(normalizeRelative('src\\app.js'), 'src/app.js');
-  assert.equal(joinRelative('src', 'app.js'), 'src/app.js');
 });
 
 test('escapes are rejected', () => {

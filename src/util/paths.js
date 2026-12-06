@@ -63,13 +63,5 @@ function isGuestWritable(relative) {
   return true;
 }
 
-function joinRelative(...parts) {
-  const joined = parts
-    .filter((part) => part !== undefined && part !== null && part !== '')
-    .map((part) => String(part).replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
-    .filter(Boolean)
-    .join('/');
-  return normalizeRelative(joined);
-}
 
-module.exports = { PathError, isGuestWritable, isInside, joinRelative, normalizeRelative, segments };
+module.exports = { PathError, isGuestWritable, isInside, normalizeRelative };
