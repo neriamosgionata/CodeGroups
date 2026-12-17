@@ -1,6 +1,6 @@
 const MAX_CONTROL = 64 * 1024;
-const MAX_DATA = 4 * 1024 * 1024;
 const MAX_ABSOLUTE = 4 * 1024 * 1024;
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 const HEADER_BYTES = 5;
 const KIND_CONTROL = 1;
 const KIND_DATA = 2;
@@ -13,7 +13,7 @@ class FrameError extends Error {
 }
 
 function maxForKind(kind) {
-  return kind === KIND_DATA ? MAX_DATA : MAX_CONTROL;
+  return kind === KIND_DATA ? MAX_ABSOLUTE : MAX_CONTROL;
 }
 
 function encode(kind, value) {
@@ -105,9 +105,8 @@ class FrameDecoder {
 }
 
 function decodeJson(frame) {
-  const decoder = new TextDecoder('utf-8', { fatal: true });
   try {
-    return JSON.parse(decoder.decode(frame.payload));
+    return JSON.parse(UTF8_DECODER.decode(frame.payload));
   } catch (error) {
     throw new FrameError(`Invalid frame payload: ${error.message}`);
   }

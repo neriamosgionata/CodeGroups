@@ -306,7 +306,7 @@ class HostSession {
           }
           this.readCache.set(inner.path, cached);
         }
-        data = { ...readChunk(cached.bytes, inner.offset), version: cached.version };
+        data = { ...readChunk(cached.bytes, inner.offset), version: cached.version, size: cached.bytes.length };
       } else if (inner.op === 'list') {
         data = { entries: await hostFiles.list(this.rootUri, inner.path || '.') };
       } else if (inner.op === 'stat') {

@@ -8,6 +8,7 @@ class RemoteDocuments {
   constructor({ send }) {
     this.send = send;
     this.entries = new Map();
+    this.byUri = new Map();
     this.online = true;
     this.counter = 0;
     this.idPrefix = randomHex(8);
@@ -15,6 +16,7 @@ class RemoteDocuments {
     this.closeSubscription = vscode.workspace.onDidCloseTextDocument((document) => {
       if (document.uri.scheme === 'codegroups') {
         this.entries.delete(pathFor(document.uri));
+        this.byUri.delete(document.uri.toString());
       }
     });
   }
@@ -35,6 +37,7 @@ class RemoteDocuments {
       queue: Promise.resolve()
     };
     this.entries.set(path, entry);
+    this.byUri.set(document.uri.toString(), entry);
     return entry;
   }
 
@@ -42,13 +45,7 @@ class RemoteDocuments {
     if (!this.online) {
       return;
     }
-    let entry = null;
-    for (const candidate of this.entries.values()) {
-      if (candidate.uri.toString() === event.document.uri.toString()) {
-        entry = candidate;
-        break;
-      }
-    }
+    const entry = this.byUri.get(event.document.uri.toString()) || null;
     if (!entry || event.contentChanges.length === 0) {
       return;
     }
@@ -119,6 +116,7 @@ class RemoteDocuments {
     this.subscription.dispose();
     this.closeSubscription.dispose();
     this.entries.clear();
+    this.byUri.clear();
   }
 }
 

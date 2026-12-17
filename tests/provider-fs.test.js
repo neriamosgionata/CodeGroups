@@ -76,6 +76,41 @@ test('guest file lifecycle operations are refused', async () => {
   }
 });
 
+test('a sized file is fetched in ordered concurrent chunks', async () => {
+  const provider = new RemoteFileSystemProvider();
+  const offsets = [];
+  const parts = ['aaa', 'bbb', 'ccc'];
+  provider.attachSession({
+    async request(op, args) {
+      offsets.push(args.offset);
+      const index = args.offset / 3;
+      return {
+        data: Buffer.from(parts[index]).toString('base64'),
+        next: args.offset + 3 < 9 ? args.offset + 3 : null,
+        version: 1,
+        size: 9
+      };
+    },
+    async save() {}
+  });
+  const bytes = await provider.readFile(vscode.Uri.parse('codegroups://room/a.txt'));
+  assert.equal(Buffer.from(bytes).toString(), 'aaabbbccc');
+  assert.deepEqual(offsets.sort((left, right) => left - right), [0, 3, 6]);
+});
+
+test('a version change during a chunked read is rejected', async () => {
+  const provider = new RemoteFileSystemProvider();
+  provider.attachSession({
+    async request(op, args) {
+      return args.offset === 0
+        ? { data: Buffer.from('aaa').toString('base64'), next: 3, version: 1, size: 6 }
+        : { data: Buffer.from('bbb').toString('base64'), next: null, version: 2, size: 6 };
+    },
+    async save() {}
+  });
+  await assert.rejects(provider.readFile(vscode.Uri.parse('codegroups://room/a.txt')), /version changed/);
+});
+
 test('a read response that never advances is rejected', async () => {
   const provider = new RemoteFileSystemProvider();
   provider.attachSession({

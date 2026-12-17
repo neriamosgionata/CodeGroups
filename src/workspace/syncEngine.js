@@ -269,7 +269,9 @@ function recordLocal(state, nextText, opId) {
 
 function applyContentChanges(base, changes) {
   let text = base;
-  const ordered = [...changes].sort((left, right) => right.rangeOffset - left.rangeOffset);
+  const ordered = changes.length > 1
+    ? [...changes].sort((left, right) => right.rangeOffset - left.rangeOffset)
+    : changes;
   for (const change of ordered) {
     text = text.slice(0, change.rangeOffset) + change.text + text.slice(change.rangeOffset + change.rangeLength);
   }

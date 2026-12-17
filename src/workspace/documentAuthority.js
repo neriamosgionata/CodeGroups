@@ -1,11 +1,11 @@
 const vscode = require('vscode');
 const { applyContentChanges, applyOp, createState, recordLocal, snapshot } = require('./syncEngine');
 const { reconcileDocument } = require('./reconcile');
-const { contained, ensureWritable, readBytes, saveThroughDocument } = require('./hostFiles');
+const { contained, ensureWritable, HEAD_BYTES, readBytes, readHead, saveThroughDocument } = require('./hostFiles');
 const { isGuestWritable, normalizeRelative } = require('../util/paths');
 
 function probablyBinary(buffer) {
-  const limit = Math.min(buffer.length, 8192);
+  const limit = Math.min(buffer.length, HEAD_BYTES);
   for (let index = 0; index < limit; index += 1) {
     if (buffer[index] === 0) {
       return true;
@@ -19,6 +19,7 @@ class DocumentAuthority {
     this.rootUri = rootUri;
     this.onOp = onOp;
     this.entries = new Map();
+    this.byUri = new Map();
     this.counter = 0;
     this.subscription = vscode.workspace.onDidChangeTextDocument((event) => this.onChange(event));
   }
@@ -28,12 +29,7 @@ class DocumentAuthority {
   }
 
   entryForDocument(document) {
-    for (const entry of this.entries.values()) {
-      if (entry.uri.toString() === document.uri.toString()) {
-        return entry;
-      }
-    }
-    return null;
+    return this.byUri.get(document.uri.toString()) || null;
   }
 
   async entry(relative) {
@@ -53,6 +49,7 @@ class DocumentAuthority {
       queue: Promise.resolve()
     };
     this.entries.set(rel, entry);
+    this.byUri.set(entry.uri.toString(), entry);
     return entry;
   }
 
@@ -110,9 +107,9 @@ class DocumentAuthority {
     if (entry) {
       return { bytes: Buffer.from(entry.document.getText(), 'utf8'), version: entry.state.version };
     }
-    const bytes = await readBytes(this.rootUri, rel);
-    if (probablyBinary(bytes)) {
-      return { bytes, version: 0 };
+    const head = await readHead(this.rootUri, rel);
+    if (probablyBinary(head)) {
+      return { bytes: await readBytes(this.rootUri, rel), version: 0 };
     }
     const opened = await this.entry(rel);
     return { bytes: Buffer.from(opened.document.getText(), 'utf8'), version: opened.state.version };
@@ -132,6 +129,7 @@ class DocumentAuthority {
   dispose() {
     this.subscription.dispose();
     this.entries.clear();
+    this.byUri.clear();
   }
 }
 
