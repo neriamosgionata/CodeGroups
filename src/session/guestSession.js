@@ -159,8 +159,6 @@ class GuestSession {
       return;
     }
     switch (inner.k) {
-      case 'hello':
-        return;
       case 'roster':
         this.roster = inner.participants || [];
         this.renderPresence();

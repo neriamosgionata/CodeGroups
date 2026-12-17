@@ -10,14 +10,22 @@ const { RemoteDocuments } = require('../src/workspace/remoteDocuments');
 
 function makeDocument() {
   let text = 'abc';
-  return {
+  const document = {
     uri: vscode.Uri.parse('codegroups://room/a.js'),
     getText: () => text,
+    _getText: () => text,
     positionAt: (offset) => ({ offset }),
+    offsetAt: (position) => position.offset,
+    setText(next) {
+      text = next;
+      return this;
+    },
     _set(next) {
       text = next;
     }
   };
+  vscode._docs.set(document.uri.toString(), document);
+  return document;
 }
 
 test.beforeEach(() => vscode._reset());
@@ -40,6 +48,19 @@ test('a remote op with the wrong base requests a resync', async () => {
   documents.attach(makeDocument(), 3);
   await documents.onRemoteOp('a.js', { opId: 'x', baseVersion: 1, start: 0, end: 0, text: 'Y' });
   assert.deepEqual(sent[0], { k: 'resync', path: 'a.js' });
+  documents.dispose();
+});
+
+test('back-to-back remote ops are checked in serialized order', async () => {
+  const sent = [];
+  const documents = new RemoteDocuments({ send: (message) => sent.push(message) });
+  const document = makeDocument();
+  documents.attach(document, 0);
+  const first = documents.onRemoteOp('a.js', { opId: 'one', baseVersion: 0, start: 0, end: 0, text: 'X' });
+  const second = documents.onRemoteOp('a.js', { opId: 'two', baseVersion: 1, start: 3, end: 3, text: 'Y' });
+  await Promise.all([first, second]);
+  assert.equal(document.getText(), 'XabYc');
+  assert.equal(sent.length, 0);
   documents.dispose();
 });
 

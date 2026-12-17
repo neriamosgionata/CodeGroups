@@ -76,11 +76,11 @@ class RemoteDocuments {
     if (!entry) {
       return Promise.resolve();
     }
-    if (op.baseVersion !== entry.state.version) {
-      this.send({ k: 'resync', path });
-      return Promise.resolve();
-    }
     return this.serialize(entry, async () => {
+      if (op.baseVersion !== entry.state.version) {
+        this.send({ k: 'resync', path });
+        return;
+      }
       const result = applyOp(entry.state, op);
       if (result.snapshot) {
         applySnapshot(entry.state, result.snapshot);

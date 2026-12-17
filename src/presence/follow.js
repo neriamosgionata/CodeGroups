@@ -34,14 +34,17 @@ class FollowController {
     this.pinning = true;
     try {
       const uri = this.resolveUri(message.path);
-      const document = await vscode.workspace.openTextDocument(uri);
-      const line = Math.max(0, Math.min(message.selection.active, document.lineCount - 1));
+      const active = vscode.window.activeTextEditor;
+      let editor;
+      if (active && active.document.uri.toString() === uri.toString()) {
+        editor = active;
+      } else {
+        const document = await vscode.workspace.openTextDocument(uri);
+        editor = await vscode.window.showTextDocument(document, { preview: false, preserveFocus: true });
+      }
+      const line = Math.max(0, Math.min(message.selection.active, editor.document.lineCount - 1));
       const position = new vscode.Position(line, 0);
-      const editor = await vscode.window.showTextDocument(document, {
-        preview: false,
-        preserveFocus: true,
-        selection: new vscode.Range(position, position)
-      });
+      editor.selection = new vscode.Selection(position, position);
       editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
     } catch {
       this.state = reduceFollow(this.state, { type: 'target-missing' });

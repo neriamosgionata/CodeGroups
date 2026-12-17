@@ -195,7 +195,6 @@ class HostSession {
       case 'hello':
         guest.name = String(inner.name || 'guest').slice(0, 64);
         guest.ready = true;
-        this.send(guest.id, { k: 'hello', name: this.displayName, id: 'host' });
         this.broadcastRoster();
         const open = Array.isArray(inner.open) ? inner.open.slice(0, 32) : [];
         for (const path of open) {

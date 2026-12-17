@@ -162,9 +162,11 @@ function applyOp(state, op) {
   }
 
   let transformed = { start: op.start, end: op.end, text: op.text };
-  for (const entry of state.history) {
-    if (entry.version > op.baseVersion) {
-      transformed = transform(transformed, entry.op);
+  if (op.baseVersion < state.version) {
+    for (const entry of state.history) {
+      if (entry.version > op.baseVersion) {
+        transformed = transform(transformed, entry.op);
+      }
     }
   }
   if (transformed.end < transformed.start) {
