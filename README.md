@@ -39,13 +39,19 @@ keep it stable across restarts.
 ## Start a session
 
 1. Configure `codegroups.relayUrl` and `codegroups.relaySecret`.
-2. Run **CodeGroups: Start Session**.
-3. Copy the invite the command copies to the clipboard.
+2. Run **CodeGroups: Start Session**. A session panel opens beside the editor
+   showing the starting status and, once live, the host controls: copy invite,
+   toggle force-follow, and end the session.
+3. The invite is copied to the clipboard.
 
 ## Join a session
 
 1. Run **CodeGroups: Join Session** and paste the invite.
-2. CodeGroups opens a new window with the host's workspace.
+2. CodeGroups opens a new window with the host's workspace. A session panel in
+   that window shows the joining status and, once connected, a leave action.
+
+The session panel lists everyone in the session and the file each person is
+viewing or editing. Join and leave notices also appear as notifications.
 
 ## Development
 

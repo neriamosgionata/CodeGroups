@@ -33,6 +33,14 @@
       {
         "command": "codegroups.forceFollow",
         "title": "CodeGroups: Toggle Force Follow"
+      },
+      {
+        "command": "codegroups.copyInvite",
+        "title": "CodeGroups: Copy Session Invite"
+      },
+      {
+        "command": "codegroups.showControls",
+        "title": "CodeGroups: Show Session Controls"
       }
     ],
     "configuration": {

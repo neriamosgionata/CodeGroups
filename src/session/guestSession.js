@@ -5,15 +5,17 @@ const { FollowController } = require('../presence/follow');
 const { pathFor, uriFor } = require('../workspace/providerCore');
 const { createThrottle } = require('../util/throttle');
 const { validateInner } = require('../../shared/protocol');
+const { ActivityTracker, buildParticipants } = require('./activity');
 const vscode = require('vscode');
 
 class GuestSession {
-  constructor({ client, invite, displayName, provider, onState }) {
+  constructor({ client, invite, displayName, provider, onState, onActivity }) {
     this.client = client;
     this.invite = invite;
     this.displayName = displayName;
     this.provider = provider;
     this.onState = onState;
+    this.onActivity = onActivity;
     this.room = invite.room;
     this.channel = null;
     this.hello = null;
@@ -21,13 +23,18 @@ class GuestSession {
     this.saves = new Map();
     this.requestCounter = 0;
     this.roster = [];
+    this.rosterInitialized = false;
     this.presences = [];
+    this.activity = new ActivityTracker({ onChange: () => this.emitActivity() });
     this.follow = new FollowController({
       resolveUri: (relative) => vscode.Uri.from(uriFor(this.room, relative)),
       onNotice: (message) => vscode.window.showInformationMessage(message)
     });
     this.decorations = new PresenceDecorations();
-    this.remoteDocuments = new RemoteDocuments({ send: (inner) => this.send(inner) });
+    this.remoteDocuments = new RemoteDocuments({
+      send: (inner) => this.send(inner),
+      onLocalEdit: (path) => this.noteLocalEdit(path)
+    });
     this.pendingPresence = null;
     this.presenceThrottle = createThrottle(() => {
       if (this.pendingPresence) {
@@ -78,6 +85,92 @@ class GuestSession {
       this.presenceThrottle.run();
     }));
     this.subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(() => this.renderPresence()));
+    this.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => {
+      this.sendCurrentPresence();
+      this.emitActivity();
+    }));
+  }
+
+  currentPath() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.uri.scheme !== 'codegroups') {
+      return null;
+    }
+    return pathFor(editor.document.uri);
+  }
+
+  sendCurrentPresence() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.uri.scheme !== 'codegroups') {
+      return;
+    }
+    const selection = editor.selection;
+    this.send({
+      k: 'presence',
+      path: pathFor(editor.document.uri),
+      anchor: selection.anchor.line,
+      active: selection.active.line,
+      activeCharacter: selection.active.character
+    });
+  }
+
+  noteLocalEdit(path) {
+    const selfId = this.client.readyId;
+    if (!selfId) {
+      return;
+    }
+    this.activity.mark(selfId, path);
+    this.emitActivity();
+  }
+
+  emitActivity() {
+    if (!this.onActivity) {
+      return;
+    }
+    const presencePaths = new Map();
+    for (const presence of this.presences) {
+      presencePaths.set(presence.from, presence.path);
+    }
+    const selfId = this.client.readyId;
+    const ownPath = this.currentPath();
+    if (selfId && ownPath) {
+      presencePaths.set(selfId, ownPath);
+    }
+    this.onActivity(buildParticipants({
+      roster: this.roster,
+      presencePaths,
+      editing: this.activity.editing,
+      selfId
+    }));
+  }
+
+  announceRosterChanges(previous) {
+    if (!this.rosterInitialized) {
+      this.rosterInitialized = true;
+      return;
+    }
+    const selfId = this.client.readyId;
+    const previousById = new Map((previous || []).map((entry) => [entry.id, entry]));
+    const nextById = new Map(this.roster.map((entry) => [entry.id, entry]));
+    for (const participant of this.roster) {
+      if (participant.id === 'host' || participant.id === selfId) {
+        continue;
+      }
+      if (!previousById.has(participant.id)) {
+        vscode.window.showInformationMessage(`${participant.name} joined the session.`);
+      }
+    }
+    for (const participant of previous || []) {
+      if (participant.id === 'host' || participant.id === selfId) {
+        continue;
+      }
+      if (!nextById.has(participant.id)) {
+        this.activity.forget(participant.id);
+        vscode.window.showInformationMessage(`${participant.name} left the session.`);
+      }
+    }
+    const ids = new Set(this.roster.map((entry) => entry.id));
+    this.presences = this.presences.filter((presence) => ids.has(presence.from));
   }
 
   rejectPending(map) {
@@ -134,6 +227,8 @@ class GuestSession {
         name: this.displayName,
         open: this.remoteDocuments.openEntries().map((entry) => entry.path)
       });
+      this.sendCurrentPresence();
+      this.emitActivity();
       return;
     }
     let inner;
@@ -159,12 +254,20 @@ class GuestSession {
       return;
     }
     switch (inner.k) {
-      case 'roster':
+      case 'roster': {
+        const previous = this.roster;
         this.roster = inner.participants || [];
+        this.announceRosterChanges(previous);
         this.renderPresence();
+        this.emitActivity();
         return;
+      }
       case 'op':
+        if (inner.from) {
+          this.activity.mark(inner.from, inner.path);
+        }
         this.remoteDocuments.onRemoteOp(inner.path, inner.op);
+        this.emitActivity();
         return;
       case 'ack':
         return;
@@ -175,6 +278,7 @@ class GuestSession {
         this.presences = this.presences.filter((presence) => presence.from !== inner.from);
         this.presences.push({ from: inner.from, path: inner.path, anchor: inner.anchor, active: inner.active });
         this.renderPresence();
+        this.emitActivity();
         return;
       case 'follow':
         this.follow.apply(inner);
@@ -265,6 +369,7 @@ class GuestSession {
   }
 
   end() {
+    this.activity.clear();
     this.rejectPending(this.requests);
     this.rejectPending(this.saves);
     this.presenceThrottle.cancel();

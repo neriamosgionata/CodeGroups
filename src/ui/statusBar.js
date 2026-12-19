@@ -18,6 +18,7 @@ class StatusBar {
     };
     this.item.text = labels[state] || labels.idle;
     this.item.tooltip = detail || 'CodeGroups shared editing';
+    this.item.command = state === 'idle' ? 'codegroups.start' : 'codegroups.showControls';
   }
 
   dispose() {

@@ -41,6 +41,11 @@ test('start fails with a visible error when the relay does not answer', async ()
   assert.equal(session.state, 'idle');
 });
 
+test('copyInvite without a session invite is refused', async () => {
+  const session = new Session(context());
+  await assert.rejects(session.copyInvite(), /no session invite/);
+});
+
 test('toggleFollow without a hosted session is refused', async () => {
   const session = new Session(context());
   await assert.rejects(session.toggleFollow(), /Only the host/);

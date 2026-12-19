@@ -2,6 +2,7 @@ const vscode = require('vscode');
 const { registerCommands } = require('./commands');
 const { Session } = require('./session/session');
 const { attachStatusBar } = require('./ui/statusBar');
+const { SessionPanel } = require('./ui/sessionPanel');
 const { RemoteFileSystemProvider } = require('./workspace/provider');
 
 async function activate(context) {
@@ -18,7 +19,9 @@ async function activate(context) {
     })
   );
 
-  registerCommands(context, session);
+  const controls = new SessionPanel(session);
+  context.subscriptions.push(controls);
+  registerCommands(context, session, controls);
   context.subscriptions.push({ dispose: () => session.dispose() });
 
   const remote = (vscode.workspace.workspaceFolders || []).find((folder) => folder.uri.scheme === 'codegroups');

@@ -4,7 +4,7 @@ const { RelayClient } = require('../net/client');
 const { HostSession } = require('./hostSession');
 const { GuestSession } = require('./guestSession');
 const { createInvite, newContentSecret, newRoomId, parseInvite } = require('./invite');
-const { copyInvite } = require('../ui/invites');
+const { copyInvite: copyInviteToClipboard } = require('../ui/invites');
 const { openRemoteWindow, parkInvite, readParkedInvite } = require('../workspace/openWindow');
 
 class Session {
@@ -16,14 +16,53 @@ class Session {
     this.host = null;
     this.guest = null;
     this.state = 'idle';
+    this.detail = null;
+    this.role = null;
+    this.room = null;
+    this.inviteText = null;
+    this.followActive = false;
+    this.participants = [];
     this.connectTimeoutMs = 15_000;
+    this.listeners = new Set();
+  }
+
+  onChange(listener) {
+    this.listeners.add(listener);
+    return { dispose: () => this.listeners.delete(listener) };
+  }
+
+  notify() {
+    for (const listener of [...this.listeners]) {
+      listener(this);
+    }
   }
 
   setState(state, detail) {
     this.state = state;
+    this.detail = detail;
     if (this.status) {
       this.status.set(state, detail);
     }
+    this.notify();
+  }
+
+  viewState() {
+    return {
+      state: this.state,
+      active: this.state !== 'idle',
+      role: this.role,
+      room: this.room,
+      invite: this.inviteText,
+      followActive: this.followActive,
+      participants: this.participants
+    };
+  }
+
+  async copyInvite() {
+    if (!this.inviteText) {
+      throw new Error('There is no session invite to copy in this window.');
+    }
+    await copyInviteToClipboard(this.inviteText);
   }
 
   localRoot() {
@@ -35,7 +74,7 @@ class Session {
   }
 
   async start() {
-    if (this.client || this.host) {
+    if (this.client || this.host || this.guest) {
       await this.leave();
     }
     const config = requireRelay(read());
@@ -65,13 +104,23 @@ class Session {
         reject(new Error(message.message || 'The relay refused the session.'));
       });
     });
-    this.client.connect();
+    this.role = 'host';
+    this.room = room;
+    this.inviteText = invite;
+    this.followActive = false;
+    this.participants = [];
     this.setState('joining', 'Connecting to the relay');
     try {
+      this.client.connect();
       await ready;
     } catch (error) {
       this.client.close();
       this.client = null;
+      this.role = null;
+      this.room = null;
+      this.inviteText = null;
+      this.followActive = false;
+      this.participants = [];
       this.setState('idle');
       throw error;
     }
@@ -80,10 +129,14 @@ class Session {
       contentSecret,
       rootUri,
       displayName: config.displayName,
-      onState: (state) => this.setState(state)
+      onState: (state) => this.setState(state, state === 'hosting' ? `Room ${room}` : undefined),
+      onActivity: (participants) => {
+        this.participants = participants;
+        this.notify();
+      }
     });
     this.setState('hosting', `Room ${room}`);
-    await copyInvite(invite);
+    await copyInviteToClipboard(invite);
   }
 
   async join(inviteText) {
@@ -110,18 +163,27 @@ class Session {
       room,
       role: 'guest'
     });
+    this.role = 'guest';
+    this.room = room;
+    this.inviteText = inviteText;
+    this.followActive = false;
+    this.participants = [];
     this.guest = new GuestSession({
       client: this.client,
       invite,
       displayName: config.displayName,
       provider: this.provider,
-      onState: (state) => this.setState(state)
+      onState: (state) => this.setState(state),
+      onActivity: (participants) => {
+        this.participants = participants;
+        this.notify();
+      }
     });
     if (this.provider) {
       this.provider.attachSession(this.guest);
     }
-    this.client.connect();
     this.setState('joining', `Joining ${room}`);
+    this.client.connect();
   }
 
   async leave() {
@@ -140,6 +202,11 @@ class Session {
     if (this.provider) {
       this.provider.detachSession();
     }
+    this.role = null;
+    this.room = null;
+    this.inviteText = null;
+    this.followActive = false;
+    this.participants = [];
     this.setState('idle');
   }
 
@@ -147,7 +214,10 @@ class Session {
     if (!this.host) {
       throw new Error('Only the host can force-follow.');
     }
-    return this.host.toggleFollow();
+    const active = await this.host.toggleFollow();
+    this.followActive = Boolean(active);
+    this.notify();
+    return active;
   }
 
   dispose() {

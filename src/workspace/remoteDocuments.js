@@ -5,8 +5,9 @@ const { reconcileDocument } = require('./reconcile');
 const { pathFor } = require('./providerCore');
 
 class RemoteDocuments {
-  constructor({ send }) {
+  constructor({ send, onLocalEdit }) {
     this.send = send;
+    this.onLocalEdit = onLocalEdit;
     this.entries = new Map();
     this.byUri = new Map();
     this.online = true;
@@ -61,6 +62,9 @@ class RemoteDocuments {
     if (ops) {
       for (const op of ops) {
         this.send({ k: 'op', path: entry.path, op });
+      }
+      if (this.onLocalEdit) {
+        this.onLocalEdit(entry.path);
       }
     }
   }

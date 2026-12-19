@@ -305,6 +305,51 @@ function createVscode() {
     }
   };
 
+  const webviewPanels = [];
+
+  function createPanel(viewType, title, showOptions, options) {
+    const disposeListeners = [];
+    const messageListeners = [];
+    const panel = {
+      viewType,
+      title,
+      showOptions,
+      options,
+      revealed: 0,
+      disposed: false,
+      webview: {
+        html: '',
+        onDidReceiveMessage(listener) {
+          messageListeners.push(listener);
+          return { dispose: () => {} };
+        },
+        async _emitMessage(message) {
+          for (const listener of [...messageListeners]) {
+            await listener(message);
+          }
+        }
+      },
+      reveal() {
+        panel.revealed += 1;
+      },
+      onDidDispose(listener) {
+        disposeListeners.push(listener);
+        return { dispose: () => {} };
+      },
+      dispose() {
+        if (panel.disposed) {
+          return;
+        }
+        panel.disposed = true;
+        for (const listener of disposeListeners.splice(0)) {
+          listener();
+        }
+      }
+    };
+    webviewPanels.push(panel);
+    return panel;
+  }
+
   let decorationKey = 0;
   const fake = {
     Uri,
@@ -319,6 +364,7 @@ function createVscode() {
     FileChangeType: { Changed: 1, Created: 2, Deleted: 3 },
     TextEditorRevealType: { InCenter: 2 },
     StatusBarAlignment: { Left: 1, Right: 2 },
+    ViewColumn: { Active: -1, Beside: -2, One: 1 },
     OverviewRulerLane: { Left: 1, Center: 3, Right: 4 },
     workspace: {
       get workspaceFolders() {
@@ -381,6 +427,9 @@ function createVscode() {
       showWarningMessage: async () => undefined,
       showErrorMessage: async () => undefined,
       showInputBox: async () => fake._inputBoxValue,
+      createWebviewPanel(viewType, title, showOptions, options) {
+        return createPanel(viewType, title, showOptions, options);
+      },
       setStatusBarMessage() {}
     },
     env: {
@@ -416,6 +465,7 @@ function createVscode() {
     _editors: editors,
     _applied: applied,
     _statusItem: statusItem,
+    _webviewPanels: webviewPanels,
     _inputBoxValue: '',
     _reset() {
       docs.clear();
@@ -423,6 +473,7 @@ function createVscode() {
       decorations.length = 0;
       editors.length = 0;
       providers.clear();
+      webviewPanels.length = 0;
       changes.listeners.length = 0;
       opens.listeners.length = 0;
       closes.listeners.length = 0;

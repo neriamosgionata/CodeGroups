@@ -12,7 +12,14 @@ test('activation registers commands, status, and the file-system provider', asyn
   const context = { subscriptions, globalState: { get: () => undefined, update: async () => {} } };
   const result = await extension.activate(context);
   assert.ok(result.session);
-  for (const command of ['codegroups.start', 'codegroups.join', 'codegroups.leave', 'codegroups.forceFollow']) {
+  for (const command of [
+    'codegroups.start',
+    'codegroups.join',
+    'codegroups.leave',
+    'codegroups.forceFollow',
+    'codegroups.copyInvite',
+    'codegroups.showControls'
+  ]) {
     assert.equal(vscode.commands.handlers.has(command), true);
   }
   assert.equal(vscode._statusItem.visible, true);

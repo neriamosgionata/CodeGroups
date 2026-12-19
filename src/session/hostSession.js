@@ -8,15 +8,18 @@ const { validateInner } = require('../../shared/protocol');
 const { COLORS, createRoster } = require('./roster');
 const { PresenceDecorations } = require('../presence/decorations');
 const { createThrottle } = require('../util/throttle');
+const { ActivityTracker, buildParticipants } = require('./activity');
 
 class HostSession {
-  constructor({ client, contentSecret, rootUri, displayName, onState }) {
+  constructor({ client, contentSecret, rootUri, displayName, onState, onActivity }) {
     this.client = client;
     this.contentSecret = contentSecret;
     this.rootUri = rootUri;
     this.displayName = displayName;
     this.onState = onState;
+    this.onActivity = onActivity;
     this.room = client.room;
+    this.activity = new ActivityTracker({ onChange: () => this.emitActivity() });
     this.guests = new Map();
     this.colorIndex = 1;
     this.follow = { active: false };
@@ -30,7 +33,9 @@ class HostSession {
       rootUri,
       onOp: ({ path, op }) => {
         this.readCache.delete(path);
-        this.broadcast({ k: 'op', path, op });
+        this.activity.mark('host', path);
+        this.emitActivity();
+        this.broadcast({ k: 'op', path, op, from: 'host' });
       }
     });
     this.bindClient();
@@ -38,11 +43,15 @@ class HostSession {
     if (onState) {
       onState('hosting');
     }
+    this.emitActivity();
   }
 
   bindClient() {
     this.client.on('ready', () => {
       this.guests.clear();
+      if (this.onState) {
+        this.onState('hosting');
+      }
     });
     this.client.on('guest-joined', (message) => this.onGuestJoined(message));
     this.client.on('guest-left', (message) => this.onGuestLeft(message));
@@ -57,28 +66,61 @@ class HostSession {
   }
 
   bindHostPresence() {
-    this.presenceThrottle = createThrottle(() => {
-      const editor = vscode.window.activeTextEditor;
-      if (!editor) {
-        return;
-      }
-      const relative = this.relativeOf(editor.document.uri);
-      if (!relative) {
-        return;
-      }
-      const selection = editor.selection;
-      this.broadcast({
-        k: 'presence',
-        from: 'host',
-        path: relative,
-        anchor: selection.anchor.line,
-        active: selection.active.line,
-        activeCharacter: selection.active.character
-      });
-    }, 50);
+    this.presenceThrottle = createThrottle(() => this.broadcastHostPresence(), 50);
     const push = () => this.presenceThrottle.run();
     this.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(push));
-    this.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(push));
+    this.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => {
+      push();
+      this.emitActivity();
+    }));
+  }
+
+  broadcastHostPresence() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      return;
+    }
+    const relative = this.relativeOf(editor.document.uri);
+    if (!relative) {
+      return;
+    }
+    const selection = editor.selection;
+    this.broadcast({
+      k: 'presence',
+      from: 'host',
+      path: relative,
+      anchor: selection.anchor.line,
+      active: selection.active.line,
+      activeCharacter: selection.active.character
+    });
+  }
+
+  activePath() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      return null;
+    }
+    return this.relativeOf(editor.document.uri);
+  }
+
+  emitActivity() {
+    if (!this.onActivity) {
+      return;
+    }
+    const presencePaths = new Map();
+    for (const [id, presence] of this.presences) {
+      presencePaths.set(id, presence.path);
+    }
+    const ownPath = this.activePath();
+    if (ownPath) {
+      presencePaths.set('host', ownPath);
+    }
+    this.onActivity(buildParticipants({
+      roster: this.roster(),
+      presencePaths,
+      editing: this.activity.editing,
+      selfId: 'host'
+    }));
   }
 
   relativeOf(uri) {
@@ -107,10 +149,16 @@ class HostSession {
   }
 
   onGuestLeft(message) {
+    const guest = this.guests.get(message.id);
+    if (guest?.ready) {
+      vscode.window.showInformationMessage(`${guest.name || 'A guest'} left the session.`);
+    }
     this.guests.delete(message.id);
     this.presences.delete(message.id);
+    this.activity.forget(message.id);
     this.broadcastRoster();
     this.renderPresence();
+    this.emitActivity();
   }
 
   renderPresence() {
@@ -192,10 +240,16 @@ class HostSession {
       return;
     }
     switch (inner.k) {
-      case 'hello':
+      case 'hello': {
+        const wasReady = guest.ready;
         guest.name = String(inner.name || 'guest').slice(0, 64);
         guest.ready = true;
         this.broadcastRoster();
+        if (!wasReady) {
+          vscode.window.showInformationMessage(`${guest.name} joined the session.`);
+        }
+        this.broadcastHostPresence();
+        this.emitActivity();
         const open = Array.isArray(inner.open) ? inner.open.slice(0, 32) : [];
         for (const path of open) {
           if (typeof path !== 'string') {
@@ -206,6 +260,7 @@ class HostSession {
           }).catch(() => {});
         }
         return;
+      }
       case 'op':
         this.handleOp(guest, inner);
         return;
@@ -226,6 +281,7 @@ class HostSession {
           activeCharacter: inner.activeCharacter || 0
         });
         this.renderPresence();
+        this.emitActivity();
         return;
       case 'save':
         this.handleSave(guest, inner);
@@ -265,12 +321,15 @@ class HostSession {
         } else {
           this.send(guest.id, { k: 'ack', path: inner.path, opId: inner.op.opId, version: result.ack });
         }
+        this.activity.mark(guest.id, inner.path);
+        this.emitActivity();
         for (const other of this.guests.values()) {
           if (other.id !== guest.id && other.channel) {
             this.send(other.id, {
               k: 'op',
               path: inner.path,
-              op: { ...result.op, baseVersion: result.version - 1 }
+              op: { ...result.op, baseVersion: result.version - 1 },
+              from: guest.id
             });
           }
         }
@@ -361,6 +420,7 @@ class HostSession {
   }
 
   end() {
+    this.activity.clear();
     this.readCache.clear();
     this.presences.clear();
     this.decorations.dispose();

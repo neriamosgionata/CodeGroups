@@ -1,6 +1,6 @@
 const vscode = require('vscode');
 
-function registerCommands(context, session) {
+function registerCommands(context, session, controls) {
   const wrap = (name, fn) => vscode.commands.registerCommand(name, async (...args) => {
     try {
       await fn(...args);
@@ -19,7 +19,9 @@ function registerCommands(context, session) {
       }
     }),
     wrap('codegroups.leave', () => session.leave()),
-    wrap('codegroups.forceFollow', () => session.toggleFollow())
+    wrap('codegroups.forceFollow', () => session.toggleFollow()),
+    wrap('codegroups.copyInvite', () => session.copyInvite()),
+    wrap('codegroups.showControls', () => controls?.show())
   );
 }
 
